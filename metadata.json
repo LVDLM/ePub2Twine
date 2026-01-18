@@ -1,0 +1,5 @@
+{
+  "name": "ePub2Twine",
+  "description": "A specialized tool to convert EPUB books into interactive Twine (Harlowe) stories, mapping internal links to passage transitions and marking image positions.",
+  "requestFramePermissions": []
+}
