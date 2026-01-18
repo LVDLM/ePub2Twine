@@ -9,7 +9,9 @@ import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { EpubContent, ProcessingStatus, AppConfig, ThemeType, AudioTrack } from './types';
 
-const INTERACTIVE_TEMPLATE = `tw-link {
+const INTERACTIVE_TEMPLATE = `.oculto { display: none !important; }
+
+tw-link {
   display: inline-block;
   padding: 10px 20px;
   margin: 5px;

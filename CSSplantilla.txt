@@ -1,60 +1,36 @@
-tw-link {
-  display: inline-block;
-  padding: 10px 20px;
-  margin: 5px;
-  background-color: #FFF9E8;
-  color: black;
-  text-align: center;
-  text-decoration: none;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-/* Estilos base */
+/* ========== ESTRUCTURA PRINCIPAL ========== */
 tw-story {
     background-color: #FFF9E8;
     color: #000000;
-    text-align: justify;
     font-family: Arial, sans-serif;
+    font-size: 1.5em;
+    line-height: 1.5em;
     padding: 20px;
     max-width: 800px;
     margin: 0 auto;
 }
 
-/* Men� superior flotante */
+/* ========== SIDEBAR / MENÚ SUPERIOR ========== */
 tw-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.3); /* Color semi-transparente */
+    background-color: rgba(252, 150, 68, 0.3);
     z-index: 1000;
     padding: 10px;
     box-shadow: 0 2px 5px rgba(0,0,0,0.2);
     display: flex;
-    flex-direction: row; /* Fila horizontal */
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap; /* Permite que los elementos se envuelvan si no caben */
-}
-
-/* Asegurar que los iconos est�n en l�nea */
-tw-sidebar tw-icon {
-    display: none; /* Cambiado de display: none a inline-flex */
-    align-items: center;
-    justify-content: center;
-    margin: 0 5px; /* A�adir un poco de espacio entre iconos */
-}
-
-/* Estilos adicionales para garantizar disposici�n horizontal */
-tw-sidebar tw-icon-group {
-    display: flex;
     flex-direction: row;
-    align-items: center;
     justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
 }
 
-/* Ajuste de links en men� superior */
+tw-sidebar tw-icon {
+    display: none;
+}
+
 tw-sidebar tw-link {
     display: inline-block;
     padding: 8px 15px;
@@ -63,24 +39,83 @@ tw-sidebar tw-link {
     color: black;
     text-align: center;
     text-decoration: none;
-    border-radius: 5px;
+    border: none;
     cursor: pointer;
     font-size: 14px;
     transition: background-color 0.3s ease;
-    white-space: nowrap; /* Evita que los textos largos se dividan */
+    white-space: nowrap;
 }
 
 tw-sidebar tw-link:hover {
-    background-color: #f0d756
+    background-color: #f0d756;
     color: white;
 }
 
-/* Ajuste del contenido principal para evitar superposici�n con men� */
+/* ========== CONTENIDO / PASSAGE ========== */
 tw-passage {
-    margin-top: 80px; /* Altura aproximada del men� superior */
+    margin-top: 80px;
+    text-align: justify;
+    text-justify: inter-word;
 }
 
-/* Im�genes responsive */
+/* ========== ENLACES GENERALES ========== */
+tw-link {
+    display: inline;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    color: black;
+    border: none;
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: bold;
+    transition: color 0.2s ease-in-out;
+}
+
+tw-link:hover {
+    color: #EFCC13;
+    background-color: transparent;
+}
+
+tw-link:active {
+    color: #dd4b39;
+}
+
+.visited {
+    color: #6941e1;
+}
+
+.visited:hover {
+    color: #e3e;
+}
+
+/* ========== HOOKS ========== */
+tw-hook[name="1"],
+tw-hook {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    gap: 12px;
+    margin: 0 0 15px 0;
+    padding: 8px 0;
+    overflow-x: auto;
+    background-color: rgba(252, 150, 68, 0.1);
+}
+
+tw-hook[name="1"] br,
+tw-hook br {
+    display: none;
+}
+
+tw-link span {
+    font-size: 1.6em;
+    display: inline-block;
+}
+
+/* ========== IMÁGENES ========== */
 img {
     max-width: 100%;
     max-height: 100%;
@@ -89,7 +124,7 @@ img {
     margin: 0 auto;
 }
 
-/* Mejoras de responsividad */
+/* ========== RESPONSIVE ========== */
 @media screen and (max-width: 768px) {
     tw-story {
         padding: 10px;
@@ -97,7 +132,7 @@ img {
     }
 
     tw-sidebar {
-        justify-content: center; /* Centrar elementos en m�viles */
+        justify-content: center;
         align-items: center;
     }
 
@@ -107,67 +142,10 @@ img {
     }
 
     tw-passage {
-        margin-top: 70px; /* Ajuste para men�s m�s largos en m�viles */
+        margin-top: 70px;
     }
-}
-
-/* Ocultar iconos de navegaci�n no deseados */
-tw-sidebar tw-icon {
-    display: none;
-}
-
-/* Contenedor principal con tw-hook */
-tw-hook[name="1"],
-tw-hook {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  justify-content: center !important;
-  align-items: center !important;
-  width: 100% !important;
-  gap: 12px !important;
-  margin: 0 0 15px 0 !important;
-  padding: 8px 0 !important;
-  overflow-x: auto !important;
-  background-color: rgba(252, 150, 68, 0.1);
-}
-
-/* Estilos para los links de Twine */
-tw-link {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  background: #FFF9E8 !important;
-  border: 2px solid #ccc !important;
-  border-radius: 5% !important;
-  padding: 10px !important;
-  margin: 0 5px !important;
-  cursor: pointer !important;
-  flex-shrink: 0 !important;
-  float: none !important;
-  position: static !important;
-}
-
-/* Estilo para los spans dentro de los links */
-tw-link span {
-  font-size: 1.6em !important;
-  display: inline-block !important;
-}
-
-/* Eliminar saltos de l�nea entre elementos */
-tw-hook[name="1"] br,
-tw-hook br {
-  display: none !important;
-}
-
-/* Ajuste para pantallas peque�as */
-@media screen and (max-width: 768px) {
-  tw-link {
-    padding: 8px !important;
-    margin: 0 3px !important;
-  }
-  
-  tw-link span {
-    font-size: 1.4em !important;
-  }
+    
+    tw-link span {
+        font-size: 1.4em;
+    }
 }

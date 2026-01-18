@@ -132,6 +132,7 @@ html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
 tw-story { display: block; position: relative; box-sizing: border-box; }
 tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
 .multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
+.oculto { display: none !important; }
 ${THEMES[theme] || THEMES.parchment}
 ${customCss}
 ${features.useMenu ? SIDEBAR_STYLES : ''}
@@ -141,8 +142,8 @@ ${features.useMenu ? SIDEBAR_STYLES : ''}
 <tw-story>
   ${features.useMenu ? `
   <tw-sidebar id="main-sidebar">
-    <div class="menu-btn toggle-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
-    <div class="menu-items" id="menu-items">
+    <div class="menu-btn toggle-btn" onclick="Engine.toggleMenu()" title="Abrir menú">📒</div>
+    <div class="menu-items" id="menu-items" style="display: none">
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
       <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
@@ -178,10 +179,12 @@ const Engine = {
         const btn = document.querySelector('.toggle-btn');
         if (items.style.display === 'none') {
             items.style.display = 'flex';
-            btn.textContent = '📒';
+            btn.textContent = '📖';
+            btn.setAttribute('title', 'Cerrar menú');
         } else {
             items.style.display = 'none';
-            btn.textContent = '📖';
+            btn.textContent = '📒';
+            btn.setAttribute('title', 'Abrir menú');
         }
     },
 
