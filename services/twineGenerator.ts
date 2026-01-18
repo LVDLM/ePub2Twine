@@ -3,59 +3,94 @@ import { EpubContent, AppConfig, ThemeType } from '../types';
 
 const SIDEBAR_STYLES = `
 tw-sidebar {
-  background-color: rgba(252, 150, 68, 0.3) !important;
+  background-color: #fc9644 !important;
   display: flex !important;
   flex-direction: row !important;
   justify-content: center !important;
   align-items: center !important;
-  padding: 10px !important;
+  padding: 5px 0 !important;
   width: 100% !important;
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
-  z-index: 1000 !important;
+  z-index: 10000 !important;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
 }
 tw-sidebar br { display: none !important; }
-tw-sidebar tw-icon { display: none; }
+tw-sidebar tw-icon { display: none !important; }
 .menu-btn {
   display: inline-flex !important;
-  margin: 0 5px !important;
-  padding: 8px 12px !important;
-  background-color: #FFF9E8 !important;
-  border: 1px solid #ccc !important;
-  border-radius: 4px !important;
-  text-decoration: none !important;
+  margin: 0 10px !important;
+  padding: 6px 12px !important;
+  background-color: rgba(255,255,255,0.2) !important;
+  border: 1px solid rgba(255,255,255,0.4) !important;
+  border-radius: 6px !important;
   cursor: pointer;
-  font-size: 1.2em;
-  color: #000;
+  font-size: 1.1em;
+  color: white !important;
+  transition: all 0.2s;
 }
-.menu-btn:hover { background-color: #f0d756 !important; }
-tw-story { padding-top: 80px !important; }
+.menu-btn:hover { background-color: rgba(255,255,255,0.4) !important; transform: translateY(-1px); }
+tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; }
 `;
 
 const THEMES: Record<ThemeType, string> = {
   noir: `
     body { background-color: #000; color: #eee; font-family: 'Georgia', serif; }
-    tw-story { padding: 5% 20%; font-size: 1.2rem; line-height: 1.6; }
+    tw-story { display: flex; justify-content: center; }
+    tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
     tw-link { color: #5cacee; border-bottom: 1px solid #5cacee; cursor: pointer; }
     tw-link:hover { color: #fff; }
   `,
   parchment: `
     body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Crimson Text', serif; }
-    tw-story { background-color: #FFF9E8; color: #000; text-align: justify; padding: 20px; font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; }
-    tw-link { display: inline-block; padding: 10px 20px; margin: 5px; background-color: #FFF9E8; color: black; border: 1px solid #ccc; border-radius: 5px; cursor: pointer; text-decoration: none; font-weight: bold; }
-    tw-link:hover { color: #EFCC13; border-color: #EFCC13; }
-    img { max-width:100%; height:auto; display:block; margin: 20px auto; }
+    tw-story { display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    tw-passage { 
+      background-color: #FFF9E8; 
+      color: #000; 
+      text-align: left; 
+      padding: 40px 60px; 
+      max-width: 800px; 
+      width: 90%;
+      margin: 20px auto;
+      line-height: 1.7; 
+      min-height: 90vh;
+      box-shadow: 0 0 50px rgba(0,0,0,0.1);
+      display: block !important;
+      visibility: visible !important;
+    }
+    tw-link { 
+      display: inline-block; 
+      padding: 8px 16px; 
+      margin: 10px 5px; 
+      background-color: #fdf5e6; 
+      color: #8b4513; 
+      border: 1px solid #d2b48c; 
+      border-radius: 4px; 
+      cursor: pointer; 
+      text-decoration: none; 
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    tw-link:hover { background-color: #8b4513; color: white; border-color: #8b4513; }
+    img { max-width:100%; height:auto; display:block; margin: 20px auto; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    h1, h2, h3 { color: #5d4037; border-bottom: 2px solid #d2b48c; padding-bottom: 10px; margin-top: 30px; margin-bottom: 15px; font-weight: bold; }
+    p { margin-bottom: 1.5em; text-indent: 0; }
+    ul, ol { margin: 20px 0; padding-left: 40px; }
+    li { margin-bottom: 8px; list-style-type: disc; }
+    hr { border: 0; border-top: 2px dashed #d2b48c; margin: 30px 0; }
   `,
   terminal: `
     body { background-color: #0d0d0d; color: #00ff41; font-family: 'Courier New', monospace; }
-    tw-story { padding: 50px; font-size: 1rem; }
+    tw-story { display: flex; justify-content: center; }
+    tw-passage { padding: 50px; max-width: 900px; font-size: 1rem; }
     tw-link { color: #00ff41; text-decoration: none; border: 1px solid #00ff41; padding: 4px 8px; cursor: pointer; display: inline-block; margin: 4px; }
     tw-link:hover { background: #00ff41; color: #000; }
   `,
   modern: `
     body { background-color: #f8fafc; color: #0f172a; font-family: 'Inter', sans-serif; }
-    tw-story { padding: 10% 20%; font-size: 1.1rem; line-height: 1.7; max-width: 900px; margin: 0 auto; }
+    tw-story { display: flex; justify-content: center; }
+    tw-passage { padding: 60px; font-size: 1.1rem; line-height: 1.7; max-width: 800px; width: 90%; }
     tw-link { color: #6366f1; font-weight: 600; cursor: pointer; text-decoration: underline; }
   `,
   custom: ''
@@ -72,14 +107,13 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
   const activePassages = passages.filter(p => !p.omitted);
   const startNode = activePassages.length > 0 ? activePassages[0].id : 1;
 
-  const passageElements = activePassages.map((p, i) => {
+  const passageElements = activePassages.map((p) => {
     let content = p.content;
-    // Sustitución de imágenes
     Object.entries(imageMappings).forEach(([filename, url]) => {
       const marker = `[IMAGE:${filename}]`;
       const replacement = url 
         ? `<img src="${url}" alt="${filename}">`
-        : `<div class="multimedia-placeholder">Imagen: ${filename}</div>`;
+        : `<div class="multimedia-placeholder">📸 Imagen pendiente: ${filename}</div>`;
       content = content.split(marker).join(replacement);
     });
     return `<tw-passagedata pid="${p.id}" name="${escapeHtml(p.name)}" tags="">${escapeHtml(content)}</tw-passagedata>`;
@@ -92,11 +126,12 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <style>
-html, body { margin: 0; height: 100%; font-size: 16px; }
-tw-story { display: block; min-height: 100%; box-sizing: border-box; position: relative; }
-tw-passage { display: block; }
-.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; }
-${theme === 'custom' ? customCss : THEMES[theme]}
+html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
+tw-story { display: block; position: relative; box-sizing: border-box; }
+tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
+.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
+${THEMES[theme] || THEMES.parchment}
+${customCss}
 ${features.useMenu ? SIDEBAR_STYLES : ''}
 </style>
 </head>
@@ -104,21 +139,20 @@ ${features.useMenu ? SIDEBAR_STYLES : ''}
 <tw-story>
   ${features.useMenu ? `
   <tw-sidebar>
-    <div class="menu-btn" onclick="Engine.save()" title="Guardar">&#128190;</div>
-    <div class="menu-btn" onclick="Engine.load()" title="Cargar">&#128193;</div>
-    <div class="menu-btn" onclick="location.reload()" title="Reiniciar">&#128260;</div>
-    ${features.useAudio ? `<div class="menu-btn" onclick="Engine.toggleMute()" title="Sonido">&#128266;</div>` : ''}
+    <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
+    <div class="menu-btn" onclick="Engine.load()" title="Cargar">📂</div>
+    <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
+    ${features.useAudio ? `<div class="menu-btn" onclick="Engine.toggleMute()" title="Sonido">🔊</div>` : ''}
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
 </tw-story>
 
-<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" hidden>
+<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" style="display:none">
 ${passageElements}
 </tw-storydata>
 
 <script>
 const Engine = {
-    audioCtx: null,
     tracks: ${JSON.stringify(audioTracks.reduce((acc, t) => ({ ...acc, [t.name]: t.url }), {}))},
     activeAudios: {},
     isMuted: false,
@@ -126,33 +160,71 @@ const Engine = {
 
     init() {
         const data = document.querySelector('tw-storydata');
-        const startId = data.getAttribute('startnode');
-        const startPassage = data.querySelector('tw-passagedata[pid="' + startId + '"]');
-        if (startPassage) this.goTo(startPassage.getAttribute('name'));
+        const startPid = data.getAttribute('startnode');
+        const startPassage = data.querySelector('tw-passagedata[pid="' + startPid + '"]');
+        if (startPassage) {
+            this.goTo(startPassage.getAttribute('name'));
+        }
     },
 
     goTo(name) {
         const data = document.querySelector('tw-storydata');
-        const passage = data.querySelector('tw-passagedata[name="' + name + '"]');
+        const passages = Array.from(data.querySelectorAll('tw-passagedata'));
+        const passage = passages.find(p => p.getAttribute('name') === name);
         if (!passage) return;
 
         this.history.push(name);
-        let html = passage.innerHTML
-            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
+        // Recuperamos el contenido como texto plano para que el parser actúe sobre los tags Harlowe
+        let raw = passage.textContent;
 
-        // Procesar macros de audio (track: 'nombre', 'play')
-        const audioRegex = /\\(track:\\s*['"](.*?)['"]\\s*,\\s*['"]play['"]\\)/g;
-        let match;
-        while ((match = audioRegex.exec(html)) !== null) {
-            this.playAudio(match[2]);
-        }
+        // Comprobamos si tiene tags de bloque HTML al inicio (p, div...) para el manejo de saltos de línea
+        const hasBlockElements = /<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw);
 
-        // Convertir enlaces [[Texto->Destino]]
-        html = html.replace(/\\[\\[(.*?)(?:\\-\\>|\\-&gt;)(.*?)\\]\\]/g, (m, text, target) => {
-            return '<tw-link onclick="Engine.goTo(\\'' + target.trim() + '\\')">' + text.trim() + '</tw-link>';
+        // 1. Negrita Harlowe: ''texto''
+        raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
+        
+        // 2. Cursiva Harlowe: //texto//
+        raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
+
+        // 3. Encabezados: ! (h1), !! (h2)... al inicio de línea
+        raw = raw.replace(/^(!{1,6})\\s*(.*)$/gm, (m, bang, content) => {
+            const level = bang.length;
+            return '<h' + level + '>' + content + '</h' + level + '>';
         });
 
-        document.getElementById('passage-container').innerHTML = '<tw-passage>' + html + '</tw-passage>';
+        // 4. Alineación: ==>, =><=, <==
+        raw = raw.replace(/^==>\\s*(.*)$/gm, '<div style="text-align:right">$1</div>');
+        raw = raw.replace(/^=><=\\s*(.*)$/gm, '<div style="text-align:center">$1</div>');
+        raw = raw.replace(/^<==\\s*(.*)$/gm, '<div style="text-align:left">$1</div>');
+
+        // 5. Listas Harlowe: * o -
+        raw = raw.replace(/^[\\*\\-]\\s+(.*)$/gm, '<li>$1</li>');
+        // Agrupar <li> adyacentes en <ul>
+        raw = raw.replace(/(?:<li>.*?<\\/li>\\s*)+/g, (m) => '<ul>' + m + '</ul>');
+
+        // 6. Enlaces Twine: [[Texto->Destino]] o [[Destino]]
+        raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
+            let text, target;
+            if (inner.indexOf('->') !== -1) {
+                [text, target] = inner.split('->');
+            } else if (inner.indexOf('-&gt;') !== -1) {
+                [text, target] = inner.split('-&gt;');
+            } else {
+                text = inner;
+                target = inner;
+            }
+            const cleanTarget = target.trim().replace(/'/g, "\\\\'");
+            return '<tw-link onclick="Engine.goTo(\\'' + cleanTarget + '\\')">' + text.trim() + '</tw-link>';
+        });
+
+        // 7. Saltos de línea
+        // Si no detectamos tags de bloque HTML originales, convertimos \\n en <br>
+        if (!hasBlockElements) {
+            raw = raw.replace(/\\n/g, '<br>');
+        }
+
+        const container = document.getElementById('passage-container');
+        container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
         window.scrollTo(0,0);
     },
 
@@ -161,7 +233,7 @@ const Engine = {
         const audio = new Audio(this.tracks[name]);
         audio.loop = true;
         audio.muted = this.isMuted;
-        audio.play().catch(e => console.log("Interacción requerida para audio"));
+        audio.play().catch(() => {});
         this.activeAudios[name] = audio;
     },
 
@@ -175,7 +247,7 @@ const Engine = {
             history: this.history,
             current: this.history[this.history.length - 1]
         }));
-        alert("Partida guardada localmente.");
+        alert("Partida guardada.");
     },
 
     load() {
@@ -184,8 +256,6 @@ const Engine = {
             const data = JSON.parse(saved);
             this.history = data.history;
             this.goTo(data.current);
-        } else {
-            alert("No hay partida guardada.");
         }
     }
 };

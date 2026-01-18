@@ -6,11 +6,11 @@ declare const JSZip: any;
 function getPassageNameFromFilename(filename: string): string {
   const cleanName = filename.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
   
-  // Patrón para finales: 84f08 -> Párrafo84F8 (Sin espacio)
+  // Patrón para finales: 84f8 -> Párrafo84F8 (Sin espacio, según solicitud)
   const finalMatch = cleanName.match(/^(\d+)f(\d+)$/);
   if (finalMatch) {
-    const pNum = parseInt(finalMatch[1], 10);
-    const fNum = parseInt(finalMatch[2], 10);
+    const pNum = finalMatch[1];
+    const fNum = finalMatch[2];
     return `Párrafo${pNum}F${fNum}`;
   }
   
@@ -20,7 +20,7 @@ function getPassageNameFromFilename(filename: string): string {
     return `Párrafo ${numericMatch[1]}`;
   }
 
-  // Fallback
+  // Fallback: Capitalizar primera letra
   return cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
 }
 
@@ -29,13 +29,13 @@ export async function parseEpub(file: File): Promise<EpubContent> {
   const content = await zip.loadAsync(file);
   
   const containerXmlStr = await content.file("META-INF/container.xml")?.async("text");
-  if (!containerXmlStr) throw new Error("Missing container.xml");
+  if (!containerXmlStr) throw new Error("Falta container.xml");
   
   const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
   const opfPath = containerXml.querySelector("rootfile")?.getAttribute("full-path");
-  if (!opfPath) throw new Error("Could not find OPF path");
+  if (!opfPath) throw new Error("No se encontró el archivo OPF");
   
-  const opfDir = opfPath.substring(0, opfPath.lastIndexOf('/') + 1);
+  const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
   const opfStr = await content.file(opfPath)?.async("text");
   const opfXml = new DOMParser().parseFromString(opfStr || "", "text/xml");
   
@@ -56,6 +56,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
   const hrefToPassageName: Record<string, string> = {};
   const foundImages = new Set<string>();
 
+  // Primera pasada: mapear todos los archivos a nombres de pasajes
   spineItemsIds.forEach((idref) => {
     if (!idref) return;
     const href = manifestItems[idref];
@@ -63,9 +64,9 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     const filename = href.split('/').pop() || href;
     const pName = getPassageNameFromFilename(filename);
     hrefToPassageName[filename] = pName;
-    hrefToPassageName[href] = pName;
   });
 
+  // Segunda pasada: extraer contenido y transformar enlaces
   for (let i = 0; i < spineItemsIds.length; i++) {
     const idref = spineItemsIds[i];
     if (!idref) continue;
@@ -78,30 +79,39 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       const doc = new DOMParser().parseFromString(xhtmlStr, "text/html");
       const passageName = hrefToPassageName[href.split('/').pop() || ''] || `Pasaje ${i + 1}`;
       
+      // Manejar imágenes
       doc.querySelectorAll('img, image').forEach(img => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
         const filename = src.split('/').pop() || src;
         if (filename) foundImages.add(filename);
-        const marker = doc.createTextNode(`\n[IMAGE:${filename}]\n`);
+        const marker = doc.createTextNode(`[IMAGE:${filename}]`);
         img.parentNode?.replaceChild(marker, img);
       });
 
+      // Manejar enlaces
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
         const linkText = anchor.textContent?.trim() || 'Continuar';
         const [targetFile] = rawHref.split('#');
         const targetFilename = targetFile.split('/').pop() || '';
-        const targetName = hrefToPassageName[targetFilename] || hrefToPassageName[targetFile];
+        const targetName = hrefToPassageName[targetFilename];
         
         if (targetName) {
           anchor.replaceWith(doc.createTextNode(`[[${linkText}->${targetName}]]`));
+        } else if (rawHref.startsWith('#')) {
+          // Es un ancla interna dentro del mismo archivo, Twine no maneja anclas igual, 
+          // pero podemos intentar mapear si el ancla se usa para navegación de página
+          // Por ahora lo dejamos como texto si no hay destino claro
         }
       });
+
+      // Limpiar el HTML: Extraer solo el contenido del body
+      let bodyContent = doc.body.innerHTML;
 
       passages.push({
         id: i + 1,
         name: passageName,
-        content: doc.body.innerHTML,
+        content: bodyContent,
         tags: [],
         omitted: false
       });
