@@ -3,7 +3,7 @@ import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Music, Settings, Save, CheckSquare, Code, ClipboardList
+  Box, Trash2, Eye, EyeOff, Music, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -195,7 +195,7 @@ const App: React.FC = () => {
     customCss: '',
     imageMappings: {},
     audioTracks: [
-      { name: 'fondo', url: 'music/fondo.mp3' }
+      { name: 'fondo', url: 'sounds/fondo.mp3' }
     ],
     features: {
       useMenu: true,
@@ -215,7 +215,8 @@ const App: React.FC = () => {
       const data = await parseEpub(file);
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
-      data.images.forEach(img => initialMappings[img] = '');
+      // Default mapping to img/filename for ease of use
+      data.images.forEach(img => initialMappings[img] = `img/${img}`);
       setConfig(prev => ({ ...prev, imageMappings: initialMappings }));
       setStatus({ step: 'complete', message: 'Listo.' });
     } catch (error) {
@@ -227,7 +228,7 @@ const App: React.FC = () => {
   const addAudioTrack = () => {
     setConfig(prev => ({
       ...prev,
-      audioTracks: [...prev.audioTracks, { name: 'nueva_pista', url: '' }]
+      audioTracks: [...prev.audioTracks, { name: 'nueva_pista', url: 'sounds/' }]
     }));
   };
 
@@ -242,6 +243,21 @@ const App: React.FC = () => {
     const newTracks = [...config.audioTracks];
     newTracks[index] = { ...newTracks[index], [field]: value };
     setConfig(prev => ({ ...prev, audioTracks: newTracks }));
+  };
+
+  const handleImageFileSelect = (internalName: string, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      // We don't upload, just take the name to construct the relative path
+      const relativePath = `img/${file.name}`;
+      setConfig(prev => ({
+        ...prev,
+        imageMappings: {
+          ...prev.imageMappings,
+          [internalName]: relativePath
+        }
+      }));
+    }
   };
 
   const previewHtml = useMemo(() => {
@@ -440,22 +456,52 @@ const App: React.FC = () => {
           {activeTab === 'multimedia' && (
             <div className="flex-1 overflow-y-auto p-8">
               <div className="max-w-4xl mx-auto space-y-10">
+                <div className="bg-amber-50 border border-amber-200 p-5 rounded-2xl flex items-start gap-4 shadow-sm">
+                  <div className="bg-amber-100 p-2 rounded-lg text-amber-600">
+                    <Info size={20} />
+                  </div>
+                  <div className="text-sm text-amber-900 leading-relaxed">
+                    <p className="font-bold mb-1">Estructura de Exportación</p>
+                    <p>Al exportar, asegúrate de que tu carpeta final tenga esta estructura para que los archivos carguen correctamente:</p>
+                    <div className="mt-2 font-mono text-[11px] bg-white/50 p-2 rounded border border-amber-200">
+                      📂 nombre_del_juego/<br/>
+                      &nbsp;&nbsp;📄 {fileName || 'juego'}_Twine.html<br/>
+                      &nbsp;&nbsp;📂 <strong>img</strong>/ (pon aquí tus fotos)<br/>
+                      &nbsp;&nbsp;📂 <strong>sounds</strong>/ (pon aquí tus sonidos)
+                    </div>
+                  </div>
+                </div>
+
                 <section>
                   <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
                     <ImageIcon size={14} className="text-amber-500" /> Mapeo de Imágenes
                   </h3>
                   <div className="grid gap-3">
                     {epubData?.images.map(img => (
-                      <div key={img} className="bg-white p-3 rounded-xl border border-slate-200 flex items-center gap-4 hover:shadow-sm transition-shadow">
-                        <Box className="text-slate-300 w-5 h-5" />
-                        <span className="text-[10px] font-mono font-bold text-slate-500 w-40 truncate">{img}</span>
-                        <input
-                          type="text"
-                          placeholder="URL de la imagen (ej: https://host.com/img.jpg)"
-                          value={config.imageMappings[img] || ''}
-                          onChange={(e) => setConfig({ ...config, imageMappings: { ...config.imageMappings, [img]: e.target.value } })}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none"
-                        />
+                      <div key={img} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 hover:shadow-sm transition-shadow">
+                        <div className="flex items-center gap-3 min-w-[180px]">
+                           <Box className="text-slate-300 w-5 h-5" />
+                           <span className="text-[10px] font-mono font-bold text-slate-500 truncate" title={img}>{img}</span>
+                        </div>
+                        <div className="flex-1 flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Ruta (ej: img/foto.jpg)"
+                            value={config.imageMappings[img] || ''}
+                            onChange={(e) => setConfig({ ...config, imageMappings: { ...config.imageMappings, [img]: e.target.value } })}
+                            className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
+                          />
+                          <div className="relative">
+                            <input
+                              type="file"
+                              className="absolute inset-0 opacity-0 cursor-pointer w-full"
+                              onChange={(e) => handleImageFileSelect(img, e)}
+                            />
+                            <button className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 whitespace-nowrap">
+                              <FolderOpen size={14} /> Seleccionar
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -470,22 +516,22 @@ const App: React.FC = () => {
                   </div>
                   <div className="grid gap-3">
                     {config.audioTracks.map((track, idx) => (
-                      <div key={idx} className="bg-white p-3 rounded-xl border border-slate-200 flex items-center gap-3 hover:shadow-sm transition-shadow">
+                      <div key={idx} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 hover:shadow-sm transition-shadow">
                         <input
                           type="text"
                           value={track.name}
                           onChange={(e) => updateAudioTrack(idx, 'name', e.target.value)}
-                          className="w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-amber-500/20 outline-none"
+                          className="w-full sm:w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-amber-500/20 outline-none"
                           placeholder="Alias"
                         />
                         <input
                           type="text"
                           value={track.url}
                           onChange={(e) => updateAudioTrack(idx, 'url', e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none"
-                          placeholder="URL del archivo MP3"
+                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
+                          placeholder="Ruta (ej: sounds/fondo.mp3)"
                         />
-                        <button onClick={() => removeAudioTrack(idx)} className="text-red-300 hover:text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors">
+                        <button onClick={() => removeAudioTrack(idx)} className="text-red-300 hover:text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors ml-auto sm:ml-0">
                           <Trash2 size={16} />
                         </button>
                       </div>

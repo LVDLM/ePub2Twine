@@ -109,11 +109,11 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 
   const passageElements = activePassages.map((p) => {
     let content = p.content;
-    Object.entries(imageMappings).forEach(([filename, url]) => {
-      const marker = `[IMAGE:${filename}]`;
-      const replacement = url 
-        ? `<img src="${url}" alt="${filename}">`
-        : `<div class="multimedia-placeholder">📸 Imagen pendiente: ${filename}</div>`;
+    Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
+      const marker = `[IMAGE:${internalFilename}]`;
+      const replacement = relativeUrl 
+        ? `<img src="${relativeUrl}" alt="${internalFilename}">`
+        : `<div class="multimedia-placeholder">📸 Imagen pendiente: ${internalFilename}</div>`;
       content = content.split(marker).join(replacement);
     });
     return `<tw-passagedata pid="${p.id}" name="${escapeHtml(p.name)}" tags="">${escapeHtml(content)}</tw-passagedata>`;
@@ -174,35 +174,24 @@ const Engine = {
         if (!passage) return;
 
         this.history.push(name);
-        // Recuperamos el contenido como texto plano para que el parser actúe sobre los tags Harlowe
         let raw = passage.textContent;
 
-        // Comprobamos si tiene tags de bloque HTML al inicio (p, div...) para el manejo de saltos de línea
         const hasBlockElements = /<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw);
 
-        // 1. Negrita Harlowe: ''texto''
+        // Harlowe formatting basic emulation
         raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
-        
-        // 2. Cursiva Harlowe: //texto//
         raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
-
-        // 3. Encabezados: ! (h1), !! (h2)... al inicio de línea
         raw = raw.replace(/^(!{1,6})\\s*(.*)$/gm, (m, bang, content) => {
             const level = bang.length;
             return '<h' + level + '>' + content + '</h' + level + '>';
         });
-
-        // 4. Alineación: ==>, =><=, <==
         raw = raw.replace(/^==>\\s*(.*)$/gm, '<div style="text-align:right">$1</div>');
         raw = raw.replace(/^=><=\\s*(.*)$/gm, '<div style="text-align:center">$1</div>');
         raw = raw.replace(/^<==\\s*(.*)$/gm, '<div style="text-align:left">$1</div>');
-
-        // 5. Listas Harlowe: * o -
         raw = raw.replace(/^[\\*\\-]\\s+(.*)$/gm, '<li>$1</li>');
-        // Agrupar <li> adyacentes en <ul>
         raw = raw.replace(/(?:<li>.*?<\\/li>\\s*)+/g, (m) => '<ul>' + m + '</ul>');
 
-        // 6. Enlaces Twine: [[Texto->Destino]] o [[Destino]]
+        // Link resolution
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
             if (inner.indexOf('->') !== -1) {
@@ -217,8 +206,7 @@ const Engine = {
             return '<tw-link onclick="Engine.goTo(\\'' + cleanTarget + '\\')">' + text.trim() + '</tw-link>';
         });
 
-        // 7. Saltos de línea
-        // Si no detectamos tags de bloque HTML originales, convertimos \\n en <br>
+        // Newline conversion if no block tags
         if (!hasBlockElements) {
             raw = raw.replace(/\\n/g, '<br>');
         }
