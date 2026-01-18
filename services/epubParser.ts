@@ -98,14 +98,10 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         
         if (targetName) {
           anchor.replaceWith(doc.createTextNode(`[[${linkText}->${targetName}]]`));
-        } else if (rawHref.startsWith('#')) {
-          // Es un ancla interna dentro del mismo archivo, Twine no maneja anclas igual, 
-          // pero podemos intentar mapear si el ancla se usa para navegación de página
-          // Por ahora lo dejamos como texto si no hay destino claro
         }
       });
 
-      // Limpiar el HTML: Extraer solo el contenido del body
+      // Limpiar el HTML
       let bodyContent = doc.body.innerHTML;
 
       passages.push({
@@ -117,6 +113,29 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       });
     }
   }
+
+  // Insertar pasaje de características al inicio como plantilla
+  const firstRealPassageName = passages.length > 0 ? passages[0].name : "Inicio";
+  const introPassage: TwinePassage = {
+    id: 0,
+    name: "Características de esta edición",
+    content: `<h2>Características de esta edición</h2>
+<p>Esta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.</p>
+<ul>
+    <li> 📖 abre el menú.</li>
+    <li> 🔇 y 🔊 activa o desactiva el sonido de fondo.</li>
+    <li> 💾 y 📁 guarda o carga la partida guardada.</li>
+    <li> 🔄 reinicia la partida.</li>
+    <li> 📒 cierra el menú.</li>
+    <li> 📚 te devuelve a la biblioteca.</li>
+</ul>
+
+[[Comenzar la aventura->${firstRealPassageName}]]`,
+    tags: ["intro"],
+    omitted: false
+  };
+
+  passages.unshift(introPassage);
 
   return { title, author, passages, images: Array.from(foundImages) };
 }

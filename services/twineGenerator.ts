@@ -15,6 +15,7 @@ tw-sidebar {
   left: 0 !important;
   z-index: 10000 !important;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  transition: all 0.3s ease;
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }
@@ -31,6 +32,7 @@ tw-sidebar tw-icon { display: none !important; }
   transition: all 0.2s;
 }
 .menu-btn:hover { background-color: rgba(255,255,255,0.4) !important; transform: translateY(-1px); }
+.menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
 tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; }
 `;
 
@@ -138,11 +140,15 @@ ${features.useMenu ? SIDEBAR_STYLES : ''}
 <body>
 <tw-story>
   ${features.useMenu ? `
-  <tw-sidebar>
-    <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
-    <div class="menu-btn" onclick="Engine.load()" title="Cargar">📂</div>
-    <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
-    ${features.useAudio ? `<div class="menu-btn" onclick="Engine.toggleMute()" title="Sonido">🔊</div>` : ''}
+  <tw-sidebar id="main-sidebar">
+    <div class="menu-btn toggle-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
+    <div class="menu-items" id="menu-items">
+      <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
+      <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
+      <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
+      ${features.useAudio ? `<div class="menu-btn" id="mute-btn" onclick="Engine.toggleMute()" title="Sonido">🔊</div>` : ''}
+      <div class="menu-btn" onclick="window.location.href='https://elige.lavozdelosmuertos.es/'" title="Biblioteca">📚</div>
+    </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
 </tw-story>
@@ -164,6 +170,18 @@ const Engine = {
         const startPassage = data.querySelector('tw-passagedata[pid="' + startPid + '"]');
         if (startPassage) {
             this.goTo(startPassage.getAttribute('name'));
+        }
+    },
+
+    toggleMenu() {
+        const items = document.getElementById('menu-items');
+        const btn = document.querySelector('.toggle-btn');
+        if (items.style.display === 'none') {
+            items.style.display = 'flex';
+            btn.textContent = '📒';
+        } else {
+            items.style.display = 'none';
+            btn.textContent = '📖';
         }
     },
 
@@ -228,6 +246,8 @@ const Engine = {
     toggleMute() {
         this.isMuted = !this.isMuted;
         Object.values(this.activeAudios).forEach(a => a.muted = this.isMuted);
+        const btn = document.getElementById('mute-btn');
+        if (btn) btn.textContent = this.isMuted ? '🔇' : '🔊';
     },
 
     save() {
@@ -244,6 +264,8 @@ const Engine = {
             const data = JSON.parse(saved);
             this.history = data.history;
             this.goTo(data.current);
+        } else {
+            alert("No hay partida guardada.");
         }
     }
 };
