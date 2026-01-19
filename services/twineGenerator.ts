@@ -15,7 +15,7 @@ tw-sidebar {
   left: 0 !important;
   z-index: 10000 !important;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(5px);
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }
@@ -45,10 +45,10 @@ const THEMES: Record<ThemeType, string> = {
     tw-story { background-color: #000; min-height: 100vh; }
   `,
   parchment: `
-    html, body { background-color: #FFF9E8 !important; height: 100%; margin: 0; padding: 0; }
+    html, body { background-color: #E5E7EB !important; height: 100%; margin: 0; padding: 0; }
     body { color: #2c1e16; font-family: 'Trirong', serif; }
     tw-story { 
-      background-color: #FFF9E8; 
+      background-color: transparent; 
       min-height: 100vh; 
       width: 100%;
       display: flex;
@@ -56,13 +56,15 @@ const THEMES: Record<ThemeType, string> = {
       align-items: center;
     }
     tw-passage { 
-      background-color: transparent !important; 
-      padding: 40px 60px; 
+      background-color: #FFF9E8 !important; 
+      padding: 60px 80px; 
       max-width: 800px; 
       width: 90%;
-      margin: 20px auto;
+      margin: 100px auto 40px auto;
       line-height: 1.7; 
-      box-shadow: none !important;
+      border: 1px solid #000000 !important;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+      box-sizing: border-box;
     }
   `,
   terminal: `
@@ -81,8 +83,23 @@ const THEMES: Record<ThemeType, string> = {
   custom: ''
 };
 
-function escapeHtml(text: string) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+/**
+ * Escapa HTML pero preserva la flecha -> para compatibilidad con el editor de Twine
+ */
+function escapeForTwine(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, (match, offset, str) => {
+        // Si el caracter anterior es un guión, es parte de una flecha ->
+        // No lo escapamos para que Twine lo reconozca como conexión al importar.
+        if (offset > 0 && str[offset-1] === '-') {
+            return '>';
+        }
+        return "&gt;";
+    })
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 export function generateTwineHtml(data: EpubContent, config: AppConfig): string {
@@ -94,7 +111,6 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 
   const passageElements = activePassages.map((p) => {
     let content = p.content;
-    // Sustitución de marcadores de imagen por etiquetas img reales usando el mapeo
     Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
       const marker = `[IMAGE:${internalFilename}]`;
       const replacement = relativeUrl 
@@ -102,7 +118,8 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
         : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`;
       content = content.split(marker).join(replacement);
     });
-    return `<tw-passagedata pid="${p.id}" name="${escapeHtml(p.name)}" tags="${p.tags.join(' ')}">${escapeHtml(content)}</tw-passagedata>`;
+    // Usamos escapeForTwine para mantener la flecha -> literal
+    return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}">${escapeForTwine(content)}</tw-passagedata>`;
   }).join('\n');
 
   return `<!DOCTYPE html>
@@ -111,6 +128,7 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<link rel="icon" type="image/x-icon" href="../images/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
@@ -185,11 +203,10 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
 
-        // Harlowe formatting basic emulation
         raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
         raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
         
-        // Link resolution: [[Text->Target]]
+        // Soporte para flecha literal -> y flecha escapada antigua -&gt;
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
             if (inner.indexOf('->') !== -1) {
@@ -204,7 +221,6 @@ const Engine = {
             return '<tw-link onclick="Engine.goTo(\\'' + cleanTarget + '\\')">' + text.trim() + '</tw-link>';
         });
 
-        // Sustitución de saltos de línea por <br> si no hay tags de bloque HTML
         if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw)) {
             raw = raw.replace(/\\n/g, '<br>');
         }
@@ -213,7 +229,6 @@ const Engine = {
         container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
         window.scrollTo(0,0);
         
-        // Ejecución de hooks de audio (ej: (track:"fondo"))
         const audioMatch = raw.match(/\\(track:\\s*["'](.*?)["']\\)/);
         if (audioMatch && audioMatch[2]) {
             this.playAudio(audioMatch[2]);

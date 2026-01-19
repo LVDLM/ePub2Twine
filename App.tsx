@@ -9,7 +9,8 @@ import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { EpubContent, ProcessingStatus, AppConfig, ThemeType, AudioTrack } from './types';
 
-const INTERACTIVE_TEMPLATE = `/* ========== FUENTES Y VARIABLES ========== */
+const INTERACTIVE_TEMPLATE = `
+/* ========== FUENTES Y VARIABLES ========== */
 @font-face {
     font-family: "Dalelands";
     src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
@@ -19,68 +20,42 @@ const INTERACTIVE_TEMPLATE = `/* ========== FUENTES Y VARIABLES ========== */
     --primary-color: #6d4423;
     --accent-color: #c9a66b;
     --text-color: #332211;
-    --bg-color: #FFF9E8;
     --bg-overlay: rgba(251, 244, 207, 0.85);
 }
 
-/* ========== ESTRUCTURA GLOBAL (FONDO INFINITO) ========== */
-html, body {
-    background-color: var(--bg-color) !important;
-    margin: 0;
-    padding: 0;
-    height: 100%;
-}
-
-/* ========== OCULTACIÓN DE TÍTULOS TÉCNICOS ========== */
-.oculto {
-    display: none !important;
-}
-
-/* ========== ENCABEZADOS VISIBLES ========== */
-h1 {
-    font-family: 'Dalelands', serif;
-    color: var(--primary-color);
-    display: block;
-    margin-bottom: 0.5em;
-}
-
+/* ========== ENCABEZADOS ========== */
 h2 {
     font-family: 'Trirong', serif;
     color: var(--primary-color);
-    display: block;
-    margin-bottom: 0.5em;
 }
 
-/* ========== CONTENEDOR DE LA HISTORIA ========== */
+/* ========== ESTRUCTURA PRINCIPAL ========== */
 tw-story {
-    background-color: var(--bg-color);
+    background-color: #FFF9E8;
     color: #000000;
-    font-family: "Dalelands", serif;
+font-family: "Dalelands";
     font-size: 1.5em;
     line-height: 1.5em;
     padding: 20px;
     max-width: 800px;
     margin: 0 auto;
-    min-height: 100vh; /* Ocupa siempre toda la pantalla */
-    box-shadow: none !important; /* Elimina sombras externas */
 }
 
-/* ========== SIDEBAR / MENÚ SUPERIOR (25% OPACIDAD) ========== */
+/* ========== SIDEBAR / MENÚ SUPERIOR ========== */
 tw-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.25) !important;
+    background-color: rgba(252, 150, 68, 0.3);
     z-index: 1000;
     padding: 10px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
     display: flex;
     flex-direction: row;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
-    backdrop-filter: blur(4px); /* Desenfoque suave para legibilidad del menú */
 }
 
 tw-sidebar tw-icon {
@@ -91,7 +66,7 @@ tw-sidebar tw-link {
     display: inline-block;
     padding: 8px 15px;
     margin: 5px;
-    background-color: var(--bg-color);
+    background-color: #FFF9E8;
     color: black;
     text-align: center;
     text-decoration: none;
@@ -107,18 +82,15 @@ tw-sidebar tw-link:hover {
     color: white;
 }
 
-/* ========== CONTENIDO / PASSAGE (LIMPIEZA DE CAJA) ========== */
+/* ========== CONTENIDO / PASSAGE ========== */
 tw-passage {
     margin-top: 80px;
     text-align: justify;
     text-justify: inter-word;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    border: none !important;
-    width: 100% !important;
-    max-width: none !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
+}
+
+.oculto {
+    display: none;
 }
 
 /* ========== ENLACES GENERALES ========== */
@@ -162,8 +134,8 @@ tw-hook {
     align-items: center;
     width: 100%;
     gap: 12px;
-    margin: 20px 0;
-    padding: 12px 0;
+    margin: 0 0 15px 0;
+    padding: 8px 0;
     overflow-x: auto;
     background-color: rgba(252, 150, 68, 0.1);
 }
@@ -184,7 +156,7 @@ img {
     max-height: 100%;
     height: auto;
     display: block;
-    margin: 20px auto;
+    margin: 0 auto;
 }
 
 /* ========== RESPONSIVE ========== */
@@ -211,6 +183,7 @@ img {
     tw-link span {
         font-size: 1.4em;
     }
+}
 }`;
 
 const App: React.FC = () => {
