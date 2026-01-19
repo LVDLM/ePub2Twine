@@ -15,7 +15,6 @@ tw-sidebar {
   left: 0 !important;
   z-index: 10000 !important;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  transition: all 0.3s ease;
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }
@@ -39,61 +38,29 @@ tw-story { padding-top: 80px !important; width: 100% !important; max-width: none
 const THEMES: Record<ThemeType, string> = {
   noir: `
     body { background-color: #000; color: #eee; font-family: 'Trirong', 'Georgia', serif; }
-    tw-story { display: flex; justify-content: center; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
-    tw-link { color: #5cacee; border-bottom: 1px solid #5cacee; cursor: pointer; }
-    tw-link:hover { color: #fff; }
+    tw-link { color: #5cacee; cursor: pointer; }
   `,
   parchment: `
-    body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Trirong', 'Crimson Text', serif; }
-    tw-story { display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Trirong', serif; }
     tw-passage { 
       background-color: #FFF9E8; 
-      color: #000; 
-      text-align: left; 
       padding: 40px 60px; 
       max-width: 800px; 
       width: 90%;
       margin: 20px auto;
       line-height: 1.7; 
-      min-height: 90vh;
       box-shadow: 0 0 50px rgba(0,0,0,0.1);
-      display: block !important;
-      visibility: visible !important;
     }
-    tw-link { 
-      display: inline-block; 
-      padding: 8px 16px; 
-      margin: 10px 5px; 
-      background-color: #fdf5e6; 
-      color: #8b4513; 
-      border: 1px solid #d2b48c; 
-      border-radius: 4px; 
-      cursor: pointer; 
-      text-decoration: none; 
-      font-weight: bold;
-      transition: all 0.2s;
-    }
-    tw-link:hover { background-color: #8b4513; color: white; border-color: #8b4513; }
-    img { max-width:100%; height:auto; display:block; margin: 20px auto; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-    h1, h2, h3 { color: #5d4037; border-bottom: 2px solid #d2b48c; padding-bottom: 10px; margin-top: 30px; margin-bottom: 15px; font-weight: bold; }
-    p { margin-bottom: 1.5em; text-indent: 0; }
-    ul, ol { margin: 20px 0; padding-left: 40px; }
-    li { margin-bottom: 8px; list-style-type: disc; }
-    hr { border: 0; border-top: 2px dashed #d2b48c; margin: 30px 0; }
   `,
   terminal: `
     body { background-color: #0d0d0d; color: #00ff41; font-family: 'Courier New', monospace; }
-    tw-story { display: flex; justify-content: center; }
-    tw-passage { padding: 50px; max-width: 900px; font-size: 1rem; }
-    tw-link { color: #00ff41; text-decoration: none; border: 1px solid #00ff41; padding: 4px 8px; cursor: pointer; display: inline-block; margin: 4px; }
-    tw-link:hover { background: #00ff41; color: #000; }
+    tw-passage { padding: 50px; max-width: 900px; }
+    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; }
   `,
   modern: `
     body { background-color: #f8fafc; color: #0f172a; font-family: 'Inter', sans-serif; }
-    tw-story { display: flex; justify-content: center; }
-    tw-passage { padding: 60px; font-size: 1.1rem; line-height: 1.7; max-width: 800px; width: 90%; }
-    tw-link { color: #6366f1; font-weight: 600; cursor: pointer; text-decoration: underline; }
+    tw-passage { padding: 60px; font-size: 1.1rem; max-width: 800px; }
   `,
   custom: ''
 };
@@ -107,18 +74,19 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
   const { theme, customCss, imageMappings, features, audioTracks } = config;
   const ifid = crypto.randomUUID();
   const activePassages = passages.filter(p => !p.omitted);
-  const startNode = activePassages.length > 0 ? activePassages[0].id : 1;
+  const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
 
   const passageElements = activePassages.map((p) => {
     let content = p.content;
+    // Sustitución de marcadores de imagen por etiquetas img reales usando el mapeo
     Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
       const marker = `[IMAGE:${internalFilename}]`;
       const replacement = relativeUrl 
         ? `<img src="${relativeUrl}" alt="${internalFilename}">`
-        : `<div class="multimedia-placeholder">📸 Imagen pendiente: ${internalFilename}</div>`;
+        : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`;
       content = content.split(marker).join(replacement);
     });
-    return `<tw-passagedata pid="${p.id}" name="${escapeHtml(p.name)}" tags="">${escapeHtml(content)}</tw-passagedata>`;
+    return `<tw-passagedata pid="${p.id}" name="${escapeHtml(p.name)}" tags="${p.tags.join(' ')}">${escapeHtml(content)}</tw-passagedata>`;
   }).join('\n');
 
   return `<!DOCTYPE html>
@@ -129,16 +97,17 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 <title>${title}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
 <style>
 html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
 tw-story { display: block; position: relative; box-sizing: border-box; }
 tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
 .multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
-.oculto { display: none !important; }
+
+/* Inyección de Temas y CSS Personalizado */
 ${THEMES[theme] || THEMES.parchment}
-${customCss}
 ${features.useMenu ? SIDEBAR_STYLES : ''}
+${customCss}
 </style>
 </head>
 <body>
@@ -147,11 +116,11 @@ ${features.useMenu ? SIDEBAR_STYLES : ''}
   <tw-sidebar id="main-sidebar">
     <div class="menu-btn toggle-btn" onclick="Engine.toggleMenu()" title="Abrir menú">📒</div>
     <div class="menu-items" id="menu-items" style="display: none">
-      <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
-      <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
-      <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
-      ${features.useAudio ? `<div class="menu-btn" id="mute-btn" onclick="Engine.toggleMute()" title="Sonido">🔊</div>` : ''}
-      <div class="menu-btn" onclick="window.location.href='https://elige.lavozdelosmuertos.es/'" title="Biblioteca">📚</div>
+      <div class="menu-btn" onclick="Engine.save()" title="Guardar partida">💾</div>
+      <div class="menu-btn" onclick="Engine.load()" title="Cargar partida">📁</div>
+      <div class="menu-btn" onclick="location.reload()" title="Reiniciar aventura">🔄</div>
+      ${features.useAudio ? `<div class="menu-btn" id="mute-btn" onclick="Engine.toggleMute()" title="Control de Sonido">🔊</div>` : ''}
+      <div class="menu-btn" onclick="window.location.href='https://elige.lavozdelosmuertos.es/'" title="Volver a la Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
@@ -200,22 +169,11 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
 
-        const hasBlockElements = /<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw);
-
         // Harlowe formatting basic emulation
         raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
         raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
-        raw = raw.replace(/^(!{1,6})\\s*(.*)$/gm, (m, bang, content) => {
-            const level = bang.length;
-            return '<h' + level + '>' + content + '</h' + level + '>';
-        });
-        raw = raw.replace(/^==>\\s*(.*)$/gm, '<div style="text-align:right">$1</div>');
-        raw = raw.replace(/^=><=\\s*(.*)$/gm, '<div style="text-align:center">$1</div>');
-        raw = raw.replace(/^<==\\s*(.*)$/gm, '<div style="text-align:left">$1</div>');
-        raw = raw.replace(/^[\\*\\-]\\s+(.*)$/gm, '<li>$1</li>');
-        raw = raw.replace(/(?:<li>.*?<\\/li>\\s*)+/g, (m) => '<ul>' + m + '</ul>');
-
-        // Link resolution
+        
+        // Link resolution: [[Text->Target]]
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
             if (inner.indexOf('->') !== -1) {
@@ -230,14 +188,20 @@ const Engine = {
             return '<tw-link onclick="Engine.goTo(\\'' + cleanTarget + '\\')">' + text.trim() + '</tw-link>';
         });
 
-        // Newline conversion if no block tags
-        if (!hasBlockElements) {
+        // Sustitución de saltos de línea por <br> si no hay tags de bloque HTML
+        if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw)) {
             raw = raw.replace(/\\n/g, '<br>');
         }
 
         const container = document.getElementById('passage-container');
         container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
         window.scrollTo(0,0);
+        
+        // Ejecución de hooks de audio (ej: (track:"fondo"))
+        const audioMatch = raw.match(/\\(track:\\s*["'](.*?)["']\\)/);
+        if (audioMatch && audioMatch[2]) {
+            this.playAudio(audioMatch[2]);
+        }
     },
 
     playAudio(name) {
@@ -245,7 +209,7 @@ const Engine = {
         const audio = new Audio(this.tracks[name]);
         audio.loop = true;
         audio.muted = this.isMuted;
-        audio.play().catch(() => {});
+        audio.play().catch(e => console.log("Audio play blocked by browser policy"));
         this.activeAudios[name] = audio;
     },
 
@@ -261,7 +225,7 @@ const Engine = {
             history: this.history,
             current: this.history[this.history.length - 1]
         }));
-        alert("Partida guardada.");
+        alert("Partida guardada correctamente.");
     },
 
     load() {
@@ -271,7 +235,7 @@ const Engine = {
             this.history = data.history;
             this.goTo(data.current);
         } else {
-            alert("No hay partida guardada.");
+            alert("No se encontró ninguna partida guardada.");
         }
     }
 };

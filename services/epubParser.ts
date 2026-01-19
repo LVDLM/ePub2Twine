@@ -4,9 +4,10 @@ import { EpubContent, TwinePassage } from '../types';
 declare const JSZip: any;
 
 function getPassageNameFromFilename(filename: string): string {
+  // Eliminar extensiones y normalizar a minúsculas
   const cleanName = filename.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
   
-  // Patrón para finales: 84f8 -> Párrafo84F8 (Sin espacio, según solicitud)
+  // Patrón para finales complejos: 84f8 -> Párrafo84F8
   const finalMatch = cleanName.match(/^(\d+)f(\d+)$/);
   if (finalMatch) {
     const pNum = finalMatch[1];
@@ -14,13 +15,13 @@ function getPassageNameFromFilename(filename: string): string {
     return `Párrafo${pNum}F${fNum}`;
   }
   
-  // Patrón para párrafos numéricos: 119 -> Párrafo 119 (Con espacio)
+  // Patrón para secciones numéricas directas: 119 -> Párrafo 119
   const numericMatch = cleanName.match(/^(\d+)$/);
   if (numericMatch) {
     return `Párrafo ${numericMatch[1]}`;
   }
 
-  // Fallback: Capitalizar primera letra
+  // Fallback para nombres textuales: capitalizar primera letra
   return cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
 }
 
@@ -29,18 +30,18 @@ export async function parseEpub(file: File): Promise<EpubContent> {
   const content = await zip.loadAsync(file);
   
   const containerXmlStr = await content.file("META-INF/container.xml")?.async("text");
-  if (!containerXmlStr) throw new Error("Falta container.xml");
+  if (!containerXmlStr) throw new Error("Archivo container.xml no encontrado en el EPUB.");
   
   const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
   const opfPath = containerXml.querySelector("rootfile")?.getAttribute("full-path");
-  if (!opfPath) throw new Error("No se encontró el archivo OPF");
+  if (!opfPath) throw new Error("No se pudo localizar el archivo OPF del manifiesto.");
   
   const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
   const opfStr = await content.file(opfPath)?.async("text");
   const opfXml = new DOMParser().parseFromString(opfStr || "", "text/xml");
   
-  const title = opfXml.querySelector("title")?.textContent || "Libro Juego";
-  const author = opfXml.querySelector("creator")?.textContent || "Anónimo";
+  const title = opfXml.querySelector("title")?.textContent || "Libro Juego Interactivo";
+  const author = opfXml.querySelector("creator")?.textContent || "Autor desconocido";
   
   const manifestItems: Record<string, string> = {};
   opfXml.querySelectorAll("manifest > item").forEach(item => {
@@ -56,7 +57,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
   const hrefToPassageName: Record<string, string> = {};
   const foundImages = new Set<string>();
 
-  // Primera pasada: mapear todos los archivos a nombres de pasajes
+  // Primera pasada: Mapear todos los archivos a nombres de pasajes amigables para Twine
   spineItemsIds.forEach((idref) => {
     if (!idref) return;
     const href = manifestItems[idref];
@@ -66,7 +67,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     hrefToPassageName[filename] = pName;
   });
 
-  // Segunda pasada: extraer contenido y transformar enlaces
+  // Segunda pasada: Extraer contenido y transformar enlaces HTML <a> a macros de Twine [[...]]
   for (let i = 0; i < spineItemsIds.length; i++) {
     const idref = spineItemsIds[i];
     if (!idref) continue;
@@ -77,9 +78,10 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     
     if (xhtmlStr) {
       const doc = new DOMParser().parseFromString(xhtmlStr, "text/html");
-      const passageName = hrefToPassageName[href.split('/').pop() || ''] || `Pasaje ${i + 1}`;
+      const currentFilename = href.split('/').pop() || '';
+      const passageName = hrefToPassageName[currentFilename] || `Pasaje ${i + 1}`;
       
-      // Manejar imágenes
+      // Procesamiento de Imágenes
       doc.querySelectorAll('img, image').forEach(img => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
         const filename = src.split('/').pop() || src;
@@ -88,21 +90,28 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         img.parentNode?.replaceChild(marker, img);
       });
 
-      // Manejar enlaces
+      // Procesamiento de Enlaces (Conversión a Twine)
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
-        const linkText = anchor.textContent?.trim() || 'Continuar';
-        const [targetFile] = rawHref.split('#');
-        const targetFilename = targetFile.split('/').pop() || '';
+        const linkText = anchor.textContent?.trim() || 'Continuar aventura';
+        
+        // Manejar anclas y rutas relativas (ej: section001.xhtml#part1)
+        const [targetPath] = rawHref.split('#');
+        const targetFilename = targetPath.split('/').pop() || '';
+        
         const targetName = hrefToPassageName[targetFilename];
         
         if (targetName) {
           anchor.replaceWith(doc.createTextNode(`[[${linkText}->${targetName}]]`));
+        } else if (rawHref.startsWith('#')) {
+          // Enlaces internos en el mismo archivo
+          anchor.replaceWith(doc.createTextNode(`${linkText}`));
         }
       });
 
-      // Limpiar el HTML
-      let bodyContent = doc.body.innerHTML;
+      // Obtener el contenido del body limpio e inyectar el título con la clase .oculto
+      // Esto previene que el lector vea el número del pasaje o marcadores técnicos
+      let bodyContent = `<h1 class="oculto">${passageName}</h1>\n` + doc.body.innerHTML;
 
       passages.push({
         id: i + 1,
@@ -114,28 +123,29 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     }
   }
 
-  // Insertar pasaje de características al inicio como plantilla
-  const firstRealPassageName = passages.length > 0 ? passages[0].name : "Inicio";
-  const introPassage: TwinePassage = {
-    id: 0,
-    name: "Características de esta edición",
-    content: `<h2>Características de esta edición</h2>
+  // Pasaje de introducción con instrucciones del sistema
+  if (passages.length > 0) {
+    const firstPassageName = passages[0].name;
+    const introPassage: TwinePassage = {
+      id: 0,
+      name: "Características de esta edición",
+      content: `<h2>Características de esta edición</h2>
 <p>Esta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.</p>
 <ul>
-    <li> 📖 abre el menú.</li>
-    <li> 🔇 y 🔊 activa o desactiva el sonido de fondo.</li>
-    <li> 💾 y 📁 guarda o carga la partida guardada.</li>
-    <li> 🔄 reinicia la partida.</li>
-    <li> 📒 cierra el menú.</li>
-    <li> 📚 te devuelve a la biblioteca.</li>
+    <li> 📖 abre el menú lateral.</li>
+    <li> 🔇 y 🔊 activa o desactiva el sonido ambiente.</li>
+    <li> 💾 y 📁 guarda o carga tu progreso actual.</li>
+    <li> 🔄 reinicia la historia desde el principio.</li>
+    <li> 📒 cierra el menú de opciones.</li>
+    <li> 📚 te devuelve a la biblioteca principal.</li>
 </ul>
 
-[[Comenzar la aventura->${firstRealPassageName}]]`,
-    tags: ["intro"],
-    omitted: false
-  };
-
-  passages.unshift(introPassage);
+[[Comenzar la aventura->${firstPassageName}]]`,
+      tags: ["intro"],
+      omitted: false
+    };
+    passages.unshift(introPassage);
+  }
 
   return { title, author, passages, images: Array.from(foundImages) };
 }

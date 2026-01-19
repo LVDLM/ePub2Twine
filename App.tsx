@@ -9,78 +9,89 @@ import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { EpubContent, ProcessingStatus, AppConfig, ThemeType, AudioTrack } from './types';
 
-const INTERACTIVE_TEMPLATE = `.oculto { display: none !important; }
-
-tw-link {
-  display: inline-block;
-  padding: 10px 20px;
-  margin: 5px;
-  background-color: #FFF9E8;
-  color: black;
-  text-align: center;
-  text-decoration: none;
-  border-radius: 5px;
-  cursor: pointer;
+const INTERACTIVE_TEMPLATE = `/* ========== FUENTES Y VARIABLES ========== */
+@font-face {
+    font-family: "Dalelands";
+    src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
 }
 
-/* Estilos base */
+:root {
+    --primary-color: #6d4423;
+    --accent-color: #c9a66b;
+    --text-color: #332211;
+    --bg-color: #FFF9E8;
+    --bg-overlay: rgba(251, 244, 207, 0.85);
+}
+
+/* ========== ESTRUCTURA GLOBAL (FONDO INFINITO) ========== */
+html, body {
+    background-color: var(--bg-color) !important;
+    margin: 0;
+    padding: 0;
+    height: 100%;
+}
+
+/* ========== OCULTACIÓN DE TÍTULOS TÉCNICOS ========== */
+.oculto {
+    display: none !important;
+}
+
+/* ========== ENCABEZADOS VISIBLES ========== */
+h2 {
+    font-family: 'Trirong', serif;
+    color: var(--primary-color);
+    display: block;
+    margin-bottom: 0.5em;
+}
+
+/* ========== CONTENEDOR DE LA HISTORIA ========== */
 tw-story {
-    background-color: #FFF9E8;
+    background-color: var(--bg-color);
     color: #000000;
-    text-align: justify;
-    font-family: Arial, sans-serif;
+    font-family: "Dalelands", serif;
+    font-size: 1.5em;
+    line-height: 1.5em;
     padding: 20px;
     max-width: 800px;
     margin: 0 auto;
+    min-height: 100vh; /* Ocupa siempre toda la pantalla */
+    box-shadow: none !important; /* Elimina sombras externas */
 }
 
-/* Menú superior flotante */
+/* ========== SIDEBAR / MENÚ SUPERIOR ========== */
 tw-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.3); /* Color semi-transparente */
+    background-color: rgba(252, 150, 68, 0.3);
     z-index: 1000;
     padding: 10px;
     box-shadow: 0 2px 5px rgba(0,0,0,0.2);
     display: flex;
-    flex-direction: row; /* Fila horizontal */
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap; /* Permite que los elementos se envuelvan si no caben */
-}
-
-/* Asegurar que los iconos estén en línea */
-tw-sidebar tw-icon {
-    display: none; 
-    align-items: center;
-    justify-content: center;
-    margin: 0 5px; 
-}
-
-/* Estilos adicionales para garantizar disposición horizontal */
-tw-sidebar tw-icon-group {
-    display: flex;
     flex-direction: row;
-    align-items: center;
     justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
 }
 
-/* Ajuste de links en menú superior */
+tw-sidebar tw-icon {
+    display: none;
+}
+
 tw-sidebar tw-link {
     display: inline-block;
     padding: 8px 15px;
     margin: 5px;
-    background-color: #FFF9E8;
+    background-color: var(--bg-color);
     color: black;
     text-align: center;
     text-decoration: none;
-    border-radius: 5px;
+    border: none;
     cursor: pointer;
     font-size: 14px;
     transition: background-color 0.3s ease;
-    white-space: nowrap; /* Evita que los textos largos se dividan */
+    white-space: nowrap;
 }
 
 tw-sidebar tw-link:hover {
@@ -88,21 +99,87 @@ tw-sidebar tw-link:hover {
     color: white;
 }
 
-/* Ajuste del contenido principal para evitar superposición con menú */
+/* ========== CONTENIDO / PASSAGE (LIMPIEZA DE CAJA) ========== */
 tw-passage {
-    margin-top: 80px; /* Altura aproximada del menú superior */
+    margin-top: 80px;
+    text-align: justify;
+    text-justify: inter-word;
+    background-color: transparent !important; /* Evita recuadros */
+    box-shadow: none !important; /* Elimina sombras de "página" */
+    border: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
 }
 
-/* Imágenes responsive */
+/* ========== ENLACES GENERALES ========== */
+tw-link {
+    display: inline;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    color: black;
+    border: none;
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: bold;
+    transition: color 0.2s ease-in-out;
+}
+
+tw-link:hover {
+    color: #EFCC13;
+    background-color: transparent;
+}
+
+tw-link:active {
+    color: #dd4b39;
+}
+
+.visited {
+    color: #6941e1;
+}
+
+.visited:hover {
+    color: #e3e;
+}
+
+/* ========== HOOKS ========== */
+tw-hook[name="1"],
+tw-hook {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    gap: 12px;
+    margin: 20px 0;
+    padding: 12px 0;
+    overflow-x: auto;
+    background-color: rgba(252, 150, 68, 0.1);
+}
+
+tw-hook[name="1"] br,
+tw-hook br {
+    display: none;
+}
+
+tw-link span {
+    font-size: 1.6em;
+    display: inline-block;
+}
+
+/* ========== IMÁGENES ========== */
 img {
     max-width: 100%;
     max-height: 100%;
     height: auto;
     display: block;
-    margin: 0 auto;
+    margin: 20px auto;
 }
 
-/* Mejoras de responsividad */
+/* ========== RESPONSIVE ========== */
 @media screen and (max-width: 768px) {
     tw-story {
         padding: 10px;
@@ -110,7 +187,7 @@ img {
     }
 
     tw-sidebar {
-        justify-content: center; /* Centrar elementos en móviles */
+        justify-content: center;
         align-items: center;
     }
 
@@ -120,69 +197,12 @@ img {
     }
 
     tw-passage {
-        margin-top: 70px; /* Ajuste para menús más largos en móviles */
+        margin-top: 70px;
     }
-}
-
-/* Ocultar iconos de navegación no deseados */
-tw-sidebar tw-icon {
-    display: none;
-}
-
-/* Contenedor principal con tw-hook */
-tw-hook[name="1"],
-tw-hook {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  justify-content: center !important;
-  align-items: center !important;
-  width: 100% !important;
-  gap: 12px !important;
-  margin: 0 0 15px 0 !important;
-  padding: 8px 0 !important;
-  overflow-x: auto !important;
-  background-color: rgba(252, 150, 68, 0.1);
-}
-
-/* Estilos para los links de Twine */
-tw-link {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  background: #FFF9E8 !important;
-  border: 2px solid #ccc !important;
-  border-radius: 5% !important;
-  padding: 10px !important;
-  margin: 0 5px !important;
-  cursor: pointer !important;
-  flex-shrink: 0 !important;
-  float: none !important;
-  position: static !important;
-}
-
-/* Estilo para los spans dentro de los links */
-tw-link span {
-  font-size: 1.6em !important;
-  display: inline-block !important;
-}
-
-/* Eliminar saltos de línea entre elementos */
-tw-hook[name="1"] br,
-tw-hook br {
-  display: none !important;
-}
-
-/* Ajuste para pantallas pequeñas */
-@media screen and (max-width: 768px) {
-  tw-link {
-    padding: 8px !important;
-    margin: 0 3px !important;
-  }
-  
-  tw-link span {
-    font-size: 1.4em !important;
-  }
+    
+    tw-link span {
+        font-size: 1.4em;
+    }
 }`;
 
 const App: React.FC = () => {
@@ -194,7 +214,7 @@ const App: React.FC = () => {
 
   const [config, setConfig] = useState<AppConfig>({
     theme: 'parchment',
-    customCss: '',
+    customCss: INTERACTIVE_TEMPLATE,
     imageMappings: {},
     audioTracks: [
       { name: 'fondo', url: 'sounds/fondo.mp3' }
@@ -217,7 +237,6 @@ const App: React.FC = () => {
       const data = await parseEpub(file);
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
-      // Default mapping to img/filename for ease of use
       data.images.forEach(img => initialMappings[img] = `img/${img}`);
       setConfig(prev => ({ ...prev, imageMappings: initialMappings }));
       setStatus({ step: 'complete', message: 'Listo.' });
@@ -250,7 +269,6 @@ const App: React.FC = () => {
   const handleImageFileSelect = (internalName: string, event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      // We don't upload, just take the name to construct the relative path
       const relativePath = `img/${file.name}`;
       setConfig(prev => ({
         ...prev,
@@ -293,7 +311,7 @@ const App: React.FC = () => {
   };
 
   const loadInteractiveTemplate = () => {
-    if (confirm("¿Cargar la plantilla interactiva? Se perderán los estilos CSS personalizados actuales.")) {
+    if (confirm("¿Cargar la 'Plantilla base'? Se perderán los estilos CSS personalizados actuales.")) {
       setConfig(prev => ({ ...prev, customCss: INTERACTIVE_TEMPLATE }));
     }
   };
@@ -307,20 +325,20 @@ const App: React.FC = () => {
               <Sparkles className="w-10 h-10 text-amber-600" />
             </div>
             <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight">ePub2Twine</h1>
-            <p className="text-slate-500 font-medium">Conversor de Libros-Juego para Twine (Harlowe)</p>
+            <p className="text-slate-500 font-medium">Conversor Profesional de Libros-Juego</p>
           </header>
           <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
             {status.step === 'unzipping' ? (
               <div className="py-10">
                 <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
-                <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Cargando EPUB...</p>
+                <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando EPUB...</p>
               </div>
             ) : (
               <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group">
                 <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
                 <FileUp className="w-12 h-12 text-slate-300 group-hover:text-amber-500 mx-auto mb-4 transition-colors" />
                 <p className="font-bold text-slate-700">Seleccionar EPUB</p>
-                <p className="text-slate-400 text-sm mt-2">Haz clic o arrastra el archivo aquí</p>
+                <p className="text-slate-400 text-sm mt-2">Los enlaces se convertirán automáticamente a pasajes de Twine</p>
               </div>
             )}
           </div>
@@ -330,7 +348,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col h-screen overflow-hidden">
+    <div className="min-h-screen bg-slate-50 flex flex-col h-screen overflow-hidden font-sans">
       <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-4">
           <div className="p-1.5 bg-amber-100 rounded-lg">
@@ -342,7 +360,7 @@ const App: React.FC = () => {
         <div className="flex items-center gap-3">
           <button onClick={reset} className="text-xs font-bold text-slate-400 hover:text-slate-600 px-3 py-1.5 transition-colors">Nuevo</button>
           <button onClick={handleExport} className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-md active:scale-95">
-            <Download className="w-4 h-4" /> Exportar Libro
+            <Download className="w-4 h-4" /> Exportar Libro-Juego
           </button>
         </div>
       </header>
@@ -374,7 +392,9 @@ const App: React.FC = () => {
               <div className="max-w-4xl mx-auto space-y-4">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-xl font-bold text-slate-800">Editor de Pasajes</h2>
-                  <p className="text-xs text-slate-400 tracking-wide uppercase">Organiza el contenido interactivo</p>
+                  <div className="flex items-center gap-2">
+                    <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-1 rounded border border-amber-100 uppercase">Mapeo Automático Activo</span>
+                  </div>
                 </div>
                 {epubData?.passages.map(p => (
                   <div key={p.id} className={`bg-white rounded-2xl border border-slate-200 shadow-sm transition-all overflow-hidden ${p.omitted ? 'opacity-60 grayscale-[0.3]' : 'hover:border-amber-200'}`}>
@@ -426,12 +446,12 @@ const App: React.FC = () => {
           {activeTab === 'features' && (
             <div className="flex-1 overflow-y-auto p-8">
               <div className="max-w-3xl mx-auto">
-                <h2 className="text-xl font-bold mb-6 text-slate-800">Módulos de la aplicación</h2>
+                <h2 className="text-xl font-bold mb-6 text-slate-800">Módulos del Libro-Juego</h2>
                 <div className="grid gap-4">
                   {[
-                    { id: 'useMenu', label: 'Interfaz de Menú Superior', desc: 'Barra naranja con botones de Guardar, Cargar y Reiniciar.', icon: Layout },
-                    { id: 'useAudio', label: 'Soporte de Audio (track:)', desc: 'Habilita la reproducción de pistas mediante macros de audio.', icon: Music },
-                    { id: 'useSaveSystem', label: 'Gestión de Guardado', desc: 'Permite que el lector guarde su progreso en el navegador.', icon: Save },
+                    { id: 'useMenu', label: 'Interfaz de Menú Superior', desc: 'Barra naranja con botones de navegación y guardado.', icon: Layout },
+                    { id: 'useAudio', label: 'Soporte de Audio Dinámico', desc: 'Permite reproducir música de fondo y efectos.', icon: Music },
+                    { id: 'useSaveSystem', label: 'Persistencia de Datos (Local Storage)', desc: 'Guarda automáticamente el progreso del lector.', icon: Save },
                   ].map(f => (
                     <div 
                       key={f.id}
@@ -463,20 +483,20 @@ const App: React.FC = () => {
                     <Info size={20} />
                   </div>
                   <div className="text-sm text-amber-900 leading-relaxed">
-                    <p className="font-bold mb-1">Estructura de Exportación</p>
-                    <p>Al exportar, asegúrate de que tu carpeta final tenga esta estructura para que los archivos carguen correctamente:</p>
+                    <p className="font-bold mb-1">Estructura de Exportación Sugerida</p>
+                    <p>Para que las imágenes y sonidos funcionen, organiza tu carpeta así:</p>
                     <div className="mt-2 font-mono text-[11px] bg-white/50 p-2 rounded border border-amber-200">
-                      📂 nombre_del_juego/<br/>
+                      📂 {fileName || 'mi_aventura'}/<br/>
                       &nbsp;&nbsp;📄 {fileName || 'juego'}_Twine.html<br/>
-                      &nbsp;&nbsp;📂 <strong>img</strong>/ (pon aquí tus fotos)<br/>
-                      &nbsp;&nbsp;📂 <strong>sounds</strong>/ (pon aquí tus sonidos)
+                      &nbsp;&nbsp;📂 <strong>img</strong>/ (imágenes extraídas del EPUB)<br/>
+                      &nbsp;&nbsp;📂 <strong>sounds</strong>/ (tus archivos mp3)
                     </div>
                   </div>
                 </div>
 
                 <section>
                   <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-                    <ImageIcon size={14} className="text-amber-500" /> Mapeo de Imágenes
+                    <ImageIcon size={14} className="text-amber-500" /> Mapeo de Imágenes del EPUB
                   </h3>
                   <div className="grid gap-3">
                     {epubData?.images.map(img => (
@@ -488,7 +508,7 @@ const App: React.FC = () => {
                         <div className="flex-1 flex gap-2">
                           <input
                             type="text"
-                            placeholder="Ruta (ej: img/foto.jpg)"
+                            placeholder="Ruta relativa"
                             value={config.imageMappings[img] || ''}
                             onChange={(e) => setConfig({ ...config, imageMappings: { ...config.imageMappings, [img]: e.target.value } })}
                             className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
@@ -524,14 +544,14 @@ const App: React.FC = () => {
                           value={track.name}
                           onChange={(e) => updateAudioTrack(idx, 'name', e.target.value)}
                           className="w-full sm:w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-amber-500/20 outline-none"
-                          placeholder="Alias"
+                          placeholder="Alias (track:)"
                         />
                         <input
                           type="text"
                           value={track.url}
                           onChange={(e) => updateAudioTrack(idx, 'url', e.target.value)}
                           className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
-                          placeholder="Ruta (ej: sounds/fondo.mp3)"
+                          placeholder="Ruta (ej: sounds/musica.mp3)"
                         />
                         <button onClick={() => removeAudioTrack(idx)} className="text-red-300 hover:text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors ml-auto sm:ml-0">
                           <Trash2 size={16} />
@@ -546,7 +566,7 @@ const App: React.FC = () => {
 
           {activeTab === 'theme' && (
             <div className="flex-1 overflow-y-auto p-8">
-              <h2 className="text-xl font-bold mb-8 text-center text-slate-800">Estética Predefinida</h2>
+              <h2 className="text-xl font-bold mb-8 text-center text-slate-800">Estética Predefinida (Twine)</h2>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 max-w-4xl mx-auto">
                 {(['noir', 'parchment', 'terminal', 'modern'] as ThemeType[]).map(t => (
                   <button
@@ -566,31 +586,31 @@ const App: React.FC = () => {
             <div className="flex-1 overflow-hidden p-8 flex flex-col">
               <div className="max-w-4xl w-full mx-auto flex-1 flex flex-col space-y-4">
                 <div className="flex items-center justify-between">
-                   <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Code size={20} /> CSS Personalizado</h2>
+                   <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Code size={20} /> Estilos Globales (CSS)</h2>
                    <button 
                      onClick={loadInteractiveTemplate}
-                     className="flex items-center gap-2 bg-amber-100 text-amber-700 px-4 py-2 rounded-xl text-xs font-bold hover:bg-amber-200 transition-colors uppercase tracking-wider"
+                     className="flex items-center gap-2 bg-amber-100 text-amber-700 px-4 py-2 rounded-xl text-xs font-bold hover:bg-amber-200 transition-colors uppercase tracking-wider shadow-sm"
                    >
-                     <ClipboardList size={16} /> Cargar Plantilla Interactiva
+                     <ClipboardList size={16} /> Cargar Plantilla base
                    </button>
                 </div>
                 <div className="flex-1 relative">
                   <textarea
                     value={config.customCss}
                     onChange={(e) => setConfig({ ...config, customCss: e.target.value })}
-                    placeholder="/* Escribe tu CSS aquí... */"
+                    placeholder="/* Tu código CSS aquí... */"
                     className="w-full h-full p-6 bg-slate-900 text-amber-500 font-mono text-sm rounded-3xl outline-none focus:ring-4 focus:ring-amber-500/10 shadow-2xl resize-none"
                     spellCheck={false}
                   />
-                  <div className="absolute top-4 right-6 pointer-events-none opacity-20 text-xs text-white uppercase font-bold">estilos globales</div>
+                  <div className="absolute top-4 right-6 pointer-events-none opacity-20 text-xs text-white uppercase font-bold tracking-tighter">custom style editor</div>
                 </div>
               </div>
             </div>
           )}
 
           {activeTab === 'preview' && (
-            <div className="flex-1 flex flex-col p-6">
-              <div className="flex-1 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden relative">
+            <div className="flex-1 flex flex-col p-6 bg-slate-100">
+              <div className="flex-1 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden relative mx-auto max-w-5xl w-full">
                 <iframe ref={iframeRef} srcDoc={previewHtml} className="w-full h-full border-none" title="Live Preview" />
               </div>
             </div>
