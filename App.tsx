@@ -37,6 +37,13 @@ html, body {
 }
 
 /* ========== ENCABEZADOS VISIBLES ========== */
+h1 {
+    font-family: 'Dalelands', serif;
+    color: var(--primary-color);
+    display: block;
+    margin-bottom: 0.5em;
+}
+
 h2 {
     font-family: 'Trirong', serif;
     color: var(--primary-color);
