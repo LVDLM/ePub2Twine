@@ -90,7 +90,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         img.parentNode?.replaceChild(marker, img);
       });
 
-      // Procesamiento de Enlaces (Conversión a Twine)
+      // Procesamiento de Enlaces (Conversión a Twine usando | para máxima compatibilidad)
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
         const linkText = anchor.textContent?.trim() || 'Continuar aventura';
@@ -102,7 +102,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         const targetName = hrefToPassageName[targetFilename];
         
         if (targetName) {
-          anchor.replaceWith(doc.createTextNode(`[[${linkText}->${targetName}]]`));
+          anchor.replaceWith(doc.createTextNode(`[[${linkText}|${targetName}]]`));
         } else if (rawHref.startsWith('#')) {
           // Enlaces internos en el mismo archivo
           anchor.replaceWith(doc.createTextNode(`${linkText}`));
@@ -110,7 +110,6 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       });
 
       // Obtener el contenido del body limpio e inyectar el título con la clase .oculto
-      // Esto previene que el lector vea el número del pasaje o marcadores técnicos
       let bodyContent = `<h1 class="oculto">${passageName}</h1>\n` + doc.body.innerHTML;
 
       passages.push({
@@ -140,7 +139,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     <li> 📚 te devuelve a la biblioteca principal.</li>
 </ul>
 
-[[Comenzar la aventura->${firstPassageName}]]`,
+[[Comenzar la aventura|${firstPassageName}]]`,
       tags: ["intro"],
       omitted: false
     };

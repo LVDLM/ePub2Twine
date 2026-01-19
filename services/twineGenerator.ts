@@ -35,7 +35,7 @@ tw-sidebar tw-icon { display: none !important; }
 }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
 .menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
-tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
+tw-story { padding-top: 48px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
 `;
 
 const THEMES: Record<ThemeType, string> = {
@@ -66,7 +66,7 @@ const THEMES: Record<ThemeType, string> = {
       padding: 60px 80px; 
       max-width: 750px; 
       width: 85%;
-      margin: 120px auto 40px auto;
+      margin: 72px auto 40px auto; 
       line-height: 1.7; 
       border: 1px solid #4a3728 !important;
       box-shadow: 
@@ -101,19 +101,11 @@ const THEMES: Record<ThemeType, string> = {
   custom: ''
 };
 
-/**
- * Escapa HTML pero preserva la flecha -> para compatibilidad con el editor de Twine
- */
 function escapeForTwine(text: string) {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, (match, offset, str) => {
-        if (offset > 0 && str[offset-1] === '-') {
-            return '>';
-        }
-        return "&gt;";
-    })
+    .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
@@ -125,7 +117,8 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
   const activePassages = passages.filter(p => !p.omitted);
   const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
 
-  const passageElements = activePassages.map((p) => {
+  // Generar elementos de pasaje con coordenadas de rejilla para el editor
+  const passageElements = activePassages.map((p, index) => {
     let content = p.content;
     Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
       const marker = `[IMAGE:${internalFilename}]`;
@@ -134,7 +127,13 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
         : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`;
       content = content.split(marker).join(replacement);
     });
-    return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}">${escapeForTwine(content)}</tw-passagedata>`;
+
+    // Calcular posición en rejilla (filas de 5 elementos)
+    const spacing = 240;
+    const x = (index % 5) * spacing + 100;
+    const y = Math.floor(index / 5) * spacing + 100;
+
+    return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}" x="${x}" y="${y}">${escapeForTwine(content)}</tw-passagedata>`;
   }).join('\n');
 
   return `<!DOCTYPE html>
@@ -152,6 +151,7 @@ html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
 tw-story { display: block; position: relative; box-sizing: border-box; }
 tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
 .multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
+.oculto { display: none !important; }
 
 /* Inyección de Temas y CSS Personalizado */
 ${THEMES[theme] || THEMES.parchment}
@@ -175,7 +175,7 @@ ${customCss}
   <div id="passage-container"></div>
 </tw-story>
 
-<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" style="display:none">
+<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" format="Harlowe" format-version="3.3.9" options="" creator="ePub2Twine" creator-version="1.0.0" style="display:none">
 ${passageElements}
 </tw-storydata>
 
@@ -218,12 +218,16 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
 
+        // Formateo básico de Harlowe
         raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
         raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
         
+        // Procesamiento de enlaces con soporte para |, -> y enlaces directos
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
-            if (inner.indexOf('->') !== -1) {
+            if (inner.indexOf('|') !== -1) {
+                [text, target] = inner.split('|');
+            } else if (inner.indexOf('->') !== -1) {
                 [text, target] = inner.split('->');
             } else if (inner.indexOf('-&gt;') !== -1) {
                 [text, target] = inner.split('-&gt;');

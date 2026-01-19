@@ -13,7 +13,7 @@ const INTERACTIVE_TEMPLATE = `
 /* ========== FUENTES Y VARIABLES ========== */
 @font-face {
     font-family: "Dalelands";
-    src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
+    src: url("../fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
 }
 
 :root {
@@ -97,7 +97,7 @@ tw-sidebar tw-link:hover {
 
 /* ========== CONTENIDO / PASSAGE (El Papel) ========== */
 tw-passage {
-    margin: 120px auto 60px auto !important;
+    margin: 72px auto 60px auto !important; /* Reducido de 120px a 72px */
     padding: 60px 80px !important;
     background-color: var(--paper-bg) !important;
     border: 1px solid #4a3728 !important;
@@ -178,7 +178,7 @@ img {
 /* ========== RESPONSIVE ========== */
 @media screen and (max-width: 768px) {
     tw-passage {
-        margin: 100px 15px 30px 15px !important;
+        margin: 60px 15px 30px 15px !important;
         padding: 40px 25px !important;
         width: calc(100% - 30px);
         font-size: 0.9em;
