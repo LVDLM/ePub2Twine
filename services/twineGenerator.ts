@@ -3,7 +3,7 @@ import { EpubContent, AppConfig, ThemeType } from '../types';
 
 const SIDEBAR_STYLES = `
 tw-sidebar {
-  background-color: #fc9644 !important;
+  background-color: rgba(252, 150, 68, 0.25) !important;
   display: flex !important;
   flex-direction: row !important;
   justify-content: center !important;
@@ -15,6 +15,7 @@ tw-sidebar {
   left: 0 !important;
   z-index: 10000 !important;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  backdrop-filter: blur(2px);
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }
@@ -32,34 +33,49 @@ tw-sidebar tw-icon { display: none !important; }
 }
 .menu-btn:hover { background-color: rgba(255,255,255,0.4) !important; transform: translateY(-1px); }
 .menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
-tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; }
+tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
 `;
 
 const THEMES: Record<ThemeType, string> = {
   noir: `
-    body { background-color: #000; color: #eee; font-family: 'Trirong', 'Georgia', serif; }
+    html, body { background-color: #000 !important; height: 100%; }
+    body { color: #eee; font-family: 'Trirong', 'Georgia', serif; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
     tw-link { color: #5cacee; cursor: pointer; }
+    tw-story { background-color: #000; min-height: 100vh; }
   `,
   parchment: `
-    body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Trirong', serif; }
-    tw-passage { 
+    html, body { background-color: #FFF9E8 !important; height: 100%; margin: 0; padding: 0; }
+    body { color: #2c1e16; font-family: 'Trirong', serif; }
+    tw-story { 
       background-color: #FFF9E8; 
+      min-height: 100vh; 
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    tw-passage { 
+      background-color: transparent !important; 
       padding: 40px 60px; 
       max-width: 800px; 
       width: 90%;
       margin: 20px auto;
       line-height: 1.7; 
-      box-shadow: 0 0 50px rgba(0,0,0,0.1);
+      box-shadow: none !important;
     }
   `,
   terminal: `
-    body { background-color: #0d0d0d; color: #00ff41; font-family: 'Courier New', monospace; }
+    html, body { background-color: #0d0d0d !important; height: 100%; }
+    body { color: #00ff41; font-family: 'Courier New', monospace; }
+    tw-story { background-color: #0d0d0d; min-height: 100vh; }
     tw-passage { padding: 50px; max-width: 900px; }
     tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; }
   `,
   modern: `
-    body { background-color: #f8fafc; color: #0f172a; font-family: 'Inter', sans-serif; }
+    html, body { background-color: #f8fafc !important; height: 100%; }
+    body { color: #0f172a; font-family: 'Inter', sans-serif; }
+    tw-story { background-color: #f8fafc; min-height: 100vh; }
     tw-passage { padding: 60px; font-size: 1.1rem; max-width: 800px; }
   `,
   custom: ''

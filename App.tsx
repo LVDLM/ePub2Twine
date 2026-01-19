@@ -65,21 +65,22 @@ tw-story {
     box-shadow: none !important; /* Elimina sombras externas */
 }
 
-/* ========== SIDEBAR / MENÚ SUPERIOR ========== */
+/* ========== SIDEBAR / MENÚ SUPERIOR (25% OPACIDAD) ========== */
 tw-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.3);
+    background-color: rgba(252, 150, 68, 0.25);
     z-index: 1000;
     padding: 10px;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
     display: flex;
     flex-direction: row;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
+    backdrop-filter: blur(2px); /* Opcional: ligero desenfoque para legibilidad */
 }
 
 tw-sidebar tw-icon {
@@ -111,8 +112,8 @@ tw-passage {
     margin-top: 80px;
     text-align: justify;
     text-justify: inter-word;
-    background-color: transparent !important; /* Evita recuadros */
-    box-shadow: none !important; /* Elimina sombras de "página" */
+    background-color: transparent !important;
+    box-shadow: none !important;
     border: none !important;
     width: 100% !important;
     max-width: none !important;
