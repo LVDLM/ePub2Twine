@@ -7,11 +7,6 @@ export interface TwinePassage {
   omitted?: boolean;
 }
 
-export interface AudioTrack {
-  name: string;
-  url: string;
-}
-
 export interface EpubContent {
   title: string;
   author: string;
@@ -25,10 +20,8 @@ export interface AppConfig {
   theme: ThemeType;
   customCss: string;
   imageMappings: Record<string, string>;
-  audioTracks: AudioTrack[];
   features: {
     useMenu: boolean;
-    useAudio: boolean;
     useSaveSystem: boolean;
   };
 }

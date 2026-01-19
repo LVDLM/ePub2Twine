@@ -131,15 +131,14 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       content: `<h2>Características de esta edición</h2>
 <p>Esta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.</p>
 <ul>
-    <li> 📖 abre el menú lateral.</li>
-    <li> 🔇 y 🔊 activa o desactiva el sonido ambiente.</li>
+    <li> 📒📖 abre el menú superior.</li>
     <li> 💾 y 📁 guarda o carga tu progreso actual.</li>
     <li> 🔄 reinicia la historia desde el principio.</li>
-    <li> 📒 cierra el menú de opciones.</li>
+    <li> 📖 cierra el menú de opciones.</li>
     <li> 📚 te devuelve a la biblioteca principal.</li>
 </ul>
 
-[[Comenzar la aventura|${firstPassageName}]]`,
+<p align=center>[[Comenzar la aventura|${firstPassageName}]]</p>`,
       tags: ["intro"],
       omitted: false
     };

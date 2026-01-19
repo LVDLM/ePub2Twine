@@ -3,11 +3,11 @@ import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Music, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen
+  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
-import { EpubContent, ProcessingStatus, AppConfig, ThemeType, AudioTrack } from './types';
+import { EpubContent, ProcessingStatus, AppConfig, ThemeType } from './types';
 
 const INTERACTIVE_TEMPLATE = `
 /* ========== FUENTES Y VARIABLES ========== */
@@ -134,7 +134,7 @@ tw-link {
     background-color: transparent;
     color: #6d4423;
     border: none;
-    text-decoration: none !important; /* Subrayado eliminado completamente */
+    text-decoration: none !important; 
     cursor: pointer;
     font-weight: bold;
     transition: color 0.2s ease-in-out;
@@ -143,7 +143,7 @@ tw-link {
 tw-link:hover {
     color: #d4a017;
     background-color: transparent;
-    text-decoration: none !important; /* Asegurar que no hay subrayado en hover */
+    text-decoration: none !important; 
 }
 
 /* ========== HOOKS (Opciones de navegación) ========== */
@@ -200,12 +200,8 @@ const App: React.FC = () => {
     theme: 'parchment',
     customCss: INTERACTIVE_TEMPLATE,
     imageMappings: {},
-    audioTracks: [
-      { name: 'fondo', url: 'sounds/fondo.mp3' }
-    ],
     features: {
       useMenu: true,
-      useAudio: true,
       useSaveSystem: true
     }
   });
@@ -227,34 +223,6 @@ const App: React.FC = () => {
     } catch (error) {
       console.error(error);
       setStatus({ step: 'error', message: 'Error en el archivo.' });
-    }
-  };
-
-  const addAudioTrack = () => {
-    setConfig(prev => ({
-      ...prev,
-      audioTracks: [...prev.audioTracks, { name: 'nueva_pista', url: 'sounds/' }]
-    }));
-  };
-
-  const removeAudioTrack = (index: number) => {
-    setConfig(prev => ({
-      ...prev,
-      audioTracks: prev.audioTracks.filter((_, i) => i !== index)
-    }));
-  };
-
-  const updateAudioTrack = (index: number, field: keyof AudioTrack, value: string) => {
-    const newTracks = [...config.audioTracks];
-    newTracks[index] = { ...newTracks[index], [field]: value };
-    setConfig(prev => ({ ...prev, audioTracks: newTracks }));
-  };
-
-  const handleAudioFileSelect = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      const relativePath = `sounds/${file.name}`;
-      updateAudioTrack(index, 'url', relativePath);
     }
   };
 
@@ -361,7 +329,7 @@ const App: React.FC = () => {
         <aside className="w-16 bg-white border-r border-slate-200 flex flex-col items-center py-6 gap-6">
           {[
             { id: 'edit', icon: Edit3, label: 'Pasajes' },
-            { id: 'multimedia', icon: Music, label: 'Multimedia' },
+            { id: 'multimedia', icon: ImageIcon, label: 'Multimedia' },
             { id: 'features', icon: Settings, label: 'Funciones' },
             { id: 'theme', icon: Palette, label: 'Temas' },
             { id: 'css', icon: Code, label: 'CSS' },
@@ -442,7 +410,6 @@ const App: React.FC = () => {
                 <div className="grid gap-4">
                   {[
                     { id: 'useMenu', label: 'Interfaz de Menú Superior', desc: 'Barra naranja con botones de navegación y guardado.', icon: Layout },
-                    { id: 'useAudio', label: 'Soporte de Audio Dinámico', desc: 'Permite reproducir música de fondo y efectos.', icon: Music },
                     { id: 'useSaveSystem', label: 'Persistencia de Datos (Local Storage)', desc: 'Guarda automáticamente el progreso del lector.', icon: Save },
                   ].map(f => (
                     <div 
@@ -476,12 +443,11 @@ const App: React.FC = () => {
                   </div>
                   <div className="text-sm text-amber-900 leading-relaxed">
                     <p className="font-bold mb-1">Estructura de Exportación Sugerida</p>
-                    <p>Para que las imágenes y sonidos funcionen, organiza tu carpeta así:</p>
+                    <p>Para que las imágenes funcionen, organiza tu carpeta así:</p>
                     <div className="mt-2 font-mono text-[11px] bg-white/50 p-2 rounded border border-amber-200">
                       📂 {fileName || 'mi_aventura'}/<br/>
                       &nbsp;&nbsp;📄 {fileName || 'juego'}_Twine.html<br/>
-                      &nbsp;&nbsp;📂 <strong>img</strong>/ (imágenes extraídas del EPUB)<br/>
-                      &nbsp;&nbsp;📂 <strong>sounds</strong>/ (tus archivos mp3)
+                      &nbsp;&nbsp;📂 <strong>img</strong>/ (imágenes extraídas del EPUB)
                     </div>
                   </div>
                 </div>
@@ -516,51 +482,6 @@ const App: React.FC = () => {
                             </button>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section>
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                      <Music size={14} className="text-amber-500" /> Biblioteca de Audio
-                    </h3>
-                    <button onClick={addAudioTrack} className="text-[10px] bg-slate-800 text-white px-4 py-1.5 rounded-full font-bold hover:bg-black transition-colors">Añadir Pista</button>
-                  </div>
-                  <div className="grid gap-3">
-                    {config.audioTracks.map((track, idx) => (
-                      <div key={idx} className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 hover:shadow-sm transition-shadow">
-                        <input
-                          type="text"
-                          value={track.name}
-                          onChange={(e) => updateAudioTrack(idx, 'name', e.target.value)}
-                          className="w-full sm:w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-amber-500/20 outline-none"
-                          placeholder="Alias (track:)"
-                        />
-                        <div className="flex-1 flex gap-2">
-                          <input
-                            type="text"
-                            value={track.url}
-                            onChange={(e) => updateAudioTrack(idx, 'url', e.target.value)}
-                            className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
-                            placeholder="Ruta (ej: sounds/musica.mp3)"
-                          />
-                          <div className="relative">
-                            <input
-                              type="file"
-                              accept="audio/*"
-                              className="absolute inset-0 opacity-0 cursor-pointer w-full"
-                              onChange={(e) => handleAudioFileSelect(idx, e)}
-                            />
-                            <button className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 whitespace-nowrap">
-                              <FolderOpen size={14} /> Seleccionar
-                            </button>
-                          </div>
-                        </div>
-                        <button onClick={() => removeAudioTrack(idx)} className="text-red-300 hover:text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors ml-auto sm:ml-0">
-                          <Trash2 size={16} />
-                        </button>
                       </div>
                     ))}
                   </div>

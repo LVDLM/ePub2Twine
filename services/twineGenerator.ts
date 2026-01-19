@@ -116,7 +116,7 @@ function escapeForTwine(text: string) {
 
 export function generateTwineHtml(data: EpubContent, config: AppConfig): string {
   const { title, passages } = data;
-  const { theme, customCss, imageMappings, features, audioTracks } = config;
+  const { theme, customCss, imageMappings, features } = config;
   const ifid = crypto.randomUUID();
   const activePassages = passages.filter(p => !p.omitted);
   const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
@@ -172,7 +172,6 @@ ${customCss}
       <div class="menu-btn" onclick="Engine.save()" title="Guardar partida">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar partida">📁</div>
       <div class="menu-btn" onclick="location.reload()" title="Reiniciar aventura">🔄</div>
-      ${features.useAudio ? `<div class="menu-btn" id="mute-btn" onclick="Engine.toggleMute()" title="Control de Sonido">🔊</div>` : ''}
       <div class="menu-btn" onclick="window.location.href='https://elige.lavozdelosmuertos.es/'" title="Volver a la Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
@@ -185,9 +184,6 @@ ${passageElements}
 
 <script>
 const Engine = {
-    tracks: ${JSON.stringify(audioTracks.reduce((acc, t) => ({ ...acc, [t.name]: t.url }), {}))},
-    activeAudios: {},
-    isMuted: false,
     history: [],
 
     init() {
@@ -250,27 +246,6 @@ const Engine = {
         const container = document.getElementById('passage-container');
         container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
         window.scrollTo(0,0);
-        
-        const audioMatch = raw.match(/\\(track:\\s*["'](.*?)["']\\)/);
-        if (audioMatch && audioMatch[2]) {
-            this.playAudio(audioMatch[2]);
-        }
-    },
-
-    playAudio(name) {
-        if (!this.tracks[name] || this.activeAudios[name]) return;
-        const audio = new Audio(this.tracks[name]);
-        audio.loop = true;
-        audio.muted = this.isMuted;
-        audio.play().catch(e => console.log("Audio play blocked by browser policy"));
-        this.activeAudios[name] = audio;
-    },
-
-    toggleMute() {
-        this.isMuted = !this.isMuted;
-        Object.values(this.activeAudios).forEach(a => a.muted = this.isMuted);
-        const btn = document.getElementById('mute-btn');
-        if (btn) btn.textContent = this.isMuted ? '🔇' : '🔊';
     },
 
     save() {
