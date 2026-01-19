@@ -1,8 +1,27 @@
+/* ========== FUENTES Y VARIABLES ========== */
+@font-face {
+    font-family: "Dalelands";
+    src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
+}
+
+:root {
+    --primary-color: #6d4423;
+    --accent-color: #c9a66b;
+    --text-color: #332211;
+    --bg-overlay: rgba(251, 244, 207, 0.85);
+}
+
+/* ========== ENCABEZADOS ========== */
+h2 {
+    font-family: 'Trirong', serif;
+    color: var(--primary-color);
+}
+
 /* ========== ESTRUCTURA PRINCIPAL ========== */
 tw-story {
     background-color: #FFF9E8;
     color: #000000;
-    font-family: Arial, sans-serif;
+font-family: "Dalelands";
     font-size: 1.5em;
     line-height: 1.5em;
     padding: 20px;
@@ -10,7 +29,7 @@ tw-story {
     margin: 0 auto;
 }
 
-/* ========== SIDEBAR / MENÚ SUPERIOR ========== */
+/* ========== SIDEBAR / MEN� SUPERIOR ========== */
 tw-sidebar {
     position: fixed;
     top: 0;
@@ -115,7 +134,7 @@ tw-link span {
     display: inline-block;
 }
 
-/* ========== IMÁGENES ========== */
+/* ========== IM�GENES ========== */
 img {
     max-width: 100%;
     max-height: 100%;

@@ -38,14 +38,14 @@ tw-story { padding-top: 80px !important; width: 100% !important; max-width: none
 
 const THEMES: Record<ThemeType, string> = {
   noir: `
-    body { background-color: #000; color: #eee; font-family: 'Georgia', serif; }
+    body { background-color: #000; color: #eee; font-family: 'Trirong', 'Georgia', serif; }
     tw-story { display: flex; justify-content: center; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
     tw-link { color: #5cacee; border-bottom: 1px solid #5cacee; cursor: pointer; }
     tw-link:hover { color: #fff; }
   `,
   parchment: `
-    body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Crimson Text', serif; }
+    body { background-color: #f4e4bc; color: #2c1e16; font-family: 'Trirong', 'Crimson Text', serif; }
     tw-story { display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
     tw-passage { 
       background-color: #FFF9E8; 
@@ -127,6 +127,9 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&display=swap" rel="stylesheet">
 <style>
 html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
 tw-story { display: block; position: relative; box-sizing: border-box; }
