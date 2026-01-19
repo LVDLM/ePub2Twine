@@ -3,7 +3,7 @@ import { EpubContent, AppConfig, ThemeType } from '../types';
 
 const SIDEBAR_STYLES = `
 tw-sidebar {
-  background-color: rgba(252, 150, 68, 0.25) !important;
+  background-color: rgba(44, 27, 14, 0.9) !important;
   display: flex !important;
   flex-direction: row !important;
   justify-content: center !important;
@@ -14,8 +14,9 @@ tw-sidebar {
   top: 0 !important;
   left: 0 !important;
   z-index: 10000 !important;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  backdrop-filter: blur(5px);
+  box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #6d4423;
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }
@@ -23,15 +24,16 @@ tw-sidebar tw-icon { display: none !important; }
   display: inline-flex !important;
   margin: 0 10px !important;
   padding: 6px 12px !important;
-  background-color: rgba(255,255,255,0.2) !important;
-  border: 1px solid rgba(255,255,255,0.4) !important;
+  background-color: #FFF9E8 !important;
+  border: 1px solid #6d4423 !important;
   border-radius: 6px !important;
   cursor: pointer;
   font-size: 1.1em;
-  color: white !important;
+  color: #2c1b0e !important;
   transition: all 0.2s;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
-.menu-btn:hover { background-color: rgba(255,255,255,0.4) !important; transform: translateY(-1px); }
+.menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
 .menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
 tw-story { padding-top: 80px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
 `;
@@ -45,10 +47,14 @@ const THEMES: Record<ThemeType, string> = {
     tw-story { background-color: #000; min-height: 100vh; }
   `,
   parchment: `
-    html, body { background-color: #E5E7EB !important; height: 100%; margin: 0; padding: 0; }
+    html, body { background-color: #2c1b0e !important; height: 100%; margin: 0; padding: 0; }
     body { color: #2c1e16; font-family: 'Trirong', serif; }
     tw-story { 
-      background-color: transparent; 
+      background-color: #2c1b0e; 
+      background-image: 
+        repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0,0,0,0.1) 50px, rgba(0,0,0,0.1) 100px),
+        linear-gradient(to bottom, #3d2b1f, #1a0f0a);
+      background-attachment: fixed;
       min-height: 100vh; 
       width: 100%;
       display: flex;
@@ -58,14 +64,26 @@ const THEMES: Record<ThemeType, string> = {
     tw-passage { 
       background-color: #FFF9E8 !important; 
       padding: 60px 80px; 
-      max-width: 800px; 
-      width: 90%;
-      margin: 100px auto 40px auto;
+      max-width: 750px; 
+      width: 85%;
+      margin: 120px auto 40px auto;
       line-height: 1.7; 
-      border: 1px solid #000000 !important;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+      border: 1px solid #4a3728 !important;
+      box-shadow: 
+        5px 5px 0px rgba(0,0,0,0.15),
+        0 25px 50px -12px rgba(0, 0, 0, 0.6) !important;
       box-sizing: border-box;
+      position: relative;
     }
+    tw-passage::after {
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        pointer-events: none;
+        box-shadow: inset 0 0 100px rgba(109, 68, 35, 0.05);
+    }
+    tw-link { color: #6d4423; font-weight: bold; text-decoration: underline; text-underline-offset: 3px; }
+    tw-link:hover { color: #d4a017; }
   `,
   terminal: `
     html, body { background-color: #0d0d0d !important; height: 100%; }
@@ -91,8 +109,6 @@ function escapeForTwine(text: string) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, (match, offset, str) => {
-        // Si el caracter anterior es un guión, es parte de una flecha ->
-        // No lo escapamos para que Twine lo reconozca como conexión al importar.
         if (offset > 0 && str[offset-1] === '-') {
             return '>';
         }
@@ -118,7 +134,6 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
         : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`;
       content = content.split(marker).join(replacement);
     });
-    // Usamos escapeForTwine para mantener la flecha -> literal
     return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}">${escapeForTwine(content)}</tw-passagedata>`;
   }).join('\n');
 
@@ -206,7 +221,6 @@ const Engine = {
         raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
         raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
         
-        // Soporte para flecha literal -> y flecha escapada antigua -&gt;
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
             if (inner.indexOf('->') !== -1) {

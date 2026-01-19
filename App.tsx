@@ -20,25 +20,34 @@ const INTERACTIVE_TEMPLATE = `
     --primary-color: #6d4423;
     --accent-color: #c9a66b;
     --text-color: #332211;
-    --bg-overlay: rgba(251, 244, 207, 0.85);
+    --paper-bg: #FFF9E8;
+    --wood-bg: #2c1b0e;
 }
 
 /* ========== ENCABEZADOS ========== */
 h2 {
     font-family: 'Trirong', serif;
     color: var(--primary-color);
+    border-bottom: 1px solid rgba(109, 68, 35, 0.2);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
 }
 
-/* ========== ESTRUCTURA PRINCIPAL ========== */
+/* ========== ESTRUCTURA PRINCIPAL (Mesa de madera) ========== */
 tw-story {
-    background-color: #FFF9E8;
+    background-color: var(--wood-bg);
+    background-image: 
+        repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0,0,0,0.15) 50px, rgba(0,0,0,0.15) 100px),
+        linear-gradient(to bottom, #3d2b1f, #1a0f0a);
+    background-attachment: fixed;
     color: #000000;
-font-family: "Dalelands";
+    font-family: "Dalelands", serif;
     font-size: 1.5em;
     line-height: 1.5em;
-    padding: 20px;
-    max-width: 800px;
-    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
 /* ========== SIDEBAR / MENÚ SUPERIOR ========== */
@@ -47,15 +56,17 @@ tw-sidebar {
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.3);
+    background-color: rgba(44, 27, 14, 0.8) !important;
+    backdrop-filter: blur(8px);
     z-index: 1000;
     padding: 10px;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
     display: flex;
     flex-direction: row;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
+    border-bottom: 1px solid var(--primary-color);
 }
 
 tw-sidebar tw-icon {
@@ -66,27 +77,49 @@ tw-sidebar tw-link {
     display: inline-block;
     padding: 8px 15px;
     margin: 5px;
-    background-color: #FFF9E8;
-    color: black;
+    background-color: var(--paper-bg);
+    color: #2c1b0e;
     text-align: center;
     text-decoration: none;
-    border: none;
+    border-radius: 4px;
     cursor: pointer;
     font-size: 14px;
-    transition: background-color 0.3s ease;
+    transition: all 0.3s ease;
     white-space: nowrap;
+    border: 1px solid var(--primary-color);
 }
 
 tw-sidebar tw-link:hover {
     background-color: #f0d756;
-    color: white;
+    transform: translateY(-2px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
 }
 
-/* ========== CONTENIDO / PASSAGE ========== */
+/* ========== CONTENIDO / PASSAGE (El Papel) ========== */
 tw-passage {
-    margin-top: 80px;
+    margin: 120px auto 60px auto !important;
+    padding: 60px 80px !important;
+    background-color: var(--paper-bg) !important;
+    border: 1px solid #4a3728 !important;
+    box-shadow: 
+        5px 5px 0px rgba(0,0,0,0.1),
+        0 20px 40px rgba(0,0,0,0.5) !important;
+    max-width: 750px;
+    width: 85%;
     text-align: justify;
     text-justify: inter-word;
+    position: relative;
+}
+
+/* Efecto de línea decorativa opcional arriba */
+tw-passage::before {
+    content: '';
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    right: 20px;
+    height: 1px;
+    background: rgba(109, 68, 35, 0.1);
 }
 
 .oculto {
@@ -99,92 +132,63 @@ tw-link {
     padding: 0;
     margin: 0;
     background-color: transparent;
-    color: black;
+    color: #6d4423;
     border: none;
-    text-decoration: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
     cursor: pointer;
     font-weight: bold;
     transition: color 0.2s ease-in-out;
 }
 
 tw-link:hover {
-    color: #EFCC13;
+    color: #d4a017;
     background-color: transparent;
 }
 
-tw-link:active {
-    color: #dd4b39;
-}
-
-.visited {
-    color: #6941e1;
-}
-
-.visited:hover {
-    color: #e3e;
-}
-
-/* ========== HOOKS ========== */
-tw-hook[name="1"],
+/* ========== HOOKS (Opciones de navegación) ========== */
 tw-hook {
     display: flex;
     flex-direction: row;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: center;
     align-items: center;
     width: 100%;
-    gap: 12px;
-    margin: 0 0 15px 0;
-    padding: 8px 0;
-    overflow-x: auto;
-    background-color: rgba(252, 150, 68, 0.1);
-}
-
-tw-hook[name="1"] br,
-tw-hook br {
-    display: none;
+    gap: 15px;
+    margin: 30px 0 15px 0;
+    padding: 15px 0;
+    border-top: 1px double rgba(109, 68, 35, 0.2);
 }
 
 tw-link span {
-    font-size: 1.6em;
-    display: inline-block;
+    font-size: 1.2em;
 }
 
 /* ========== IMÁGENES ========== */
 img {
     max-width: 100%;
-    max-height: 100%;
     height: auto;
     display: block;
-    margin: 0 auto;
+    margin: 20px auto;
+    border: 4px solid white;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
 }
 
 /* ========== RESPONSIVE ========== */
 @media screen and (max-width: 768px) {
-    tw-story {
-        padding: 10px;
-        font-size: 16px;
-    }
-
-    tw-sidebar {
-        justify-content: center;
-        align-items: center;
-    }
-
-    tw-sidebar tw-link {
-        margin: 2px;
-        font-size: 12px;
-    }
-
     tw-passage {
-        margin-top: 70px;
+        margin: 100px 15px 30px 15px !important;
+        padding: 40px 25px !important;
+        width: calc(100% - 30px);
+        font-size: 0.9em;
     }
     
-    tw-link span {
-        font-size: 1.4em;
+    tw-sidebar {
+        padding: 5px;
     }
 }
-}`;
+`;
 
 const App: React.FC = () => {
   const [status, setStatus] = useState<ProcessingStatus>({ step: 'idle', message: '' });
