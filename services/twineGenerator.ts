@@ -15,7 +15,7 @@ tw-sidebar {
   left: 0 !important;
   z-index: 10000 !important;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(4px);
 }
 tw-sidebar br { display: none !important; }
 tw-sidebar tw-icon { display: none !important; }

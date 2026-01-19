@@ -71,16 +71,16 @@ tw-sidebar {
     top: 0;
     left: 0;
     width: 100%;
-    background-color: rgba(252, 150, 68, 0.25);
+    background-color: rgba(252, 150, 68, 0.25) !important;
     z-index: 1000;
     padding: 10px;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
     display: flex;
     flex-direction: row;
     justify-content: center;
     align-items: center;
     flex-wrap: wrap;
-    backdrop-filter: blur(2px); /* Opcional: ligero desenfoque para legibilidad */
+    backdrop-filter: blur(4px); /* Desenfoque suave para legibilidad del menú */
 }
 
 tw-sidebar tw-icon {
