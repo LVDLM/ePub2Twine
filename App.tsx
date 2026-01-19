@@ -104,8 +104,8 @@ tw-passage {
     box-shadow: 
         5px 5px 0px rgba(0,0,0,0.1),
         0 20px 40px rgba(0,0,0,0.5) !important;
-    max-width: 750px;
-    width: 85%;
+    max-width: 1000px; /* Aumentado de 900px */
+    width: 90%; 
     text-align: justify;
     text-justify: inter-word;
     position: relative;

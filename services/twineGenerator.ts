@@ -65,8 +65,8 @@ const THEMES: Record<ThemeType, string> = {
     tw-passage { 
       background-color: #FFF9E8 !important; 
       padding: 60px 80px; 
-      max-width: 750px; 
-      width: 85%;
+      max-width: 1000px; /* Aumentado de 900px */
+      width: 90%; 
       margin: 72px auto 40px auto; 
       line-height: 1.7; 
       border: 1px solid #4a3728 !important;
