@@ -13,7 +13,7 @@ const INTERACTIVE_TEMPLATE = `
 /* ========== FUENTES Y VARIABLES ========== */
 @font-face {
     font-family: "Dalelands";
-    src: url("../fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
+    src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
 }
 
 :root {
@@ -97,7 +97,7 @@ tw-sidebar tw-link:hover {
 
 /* ========== CONTENIDO / PASSAGE (El Papel) ========== */
 tw-passage {
-    margin: 72px auto 60px auto !important; /* Reducido de 120px a 72px */
+    margin: 72px auto 60px auto !important; 
     padding: 60px 80px !important;
     background-color: var(--paper-bg) !important;
     border: 1px solid #4a3728 !important;
@@ -134,9 +134,7 @@ tw-link {
     background-color: transparent;
     color: #6d4423;
     border: none;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
+    text-decoration: none !important; /* Subrayado eliminado completamente */
     cursor: pointer;
     font-weight: bold;
     transition: color 0.2s ease-in-out;
@@ -145,6 +143,7 @@ tw-link {
 tw-link:hover {
     color: #d4a017;
     background-color: transparent;
+    text-decoration: none !important; /* Asegurar que no hay subrayado en hover */
 }
 
 /* ========== HOOKS (Opciones de navegación) ========== */
@@ -249,6 +248,14 @@ const App: React.FC = () => {
     const newTracks = [...config.audioTracks];
     newTracks[index] = { ...newTracks[index], [field]: value };
     setConfig(prev => ({ ...prev, audioTracks: newTracks }));
+  };
+
+  const handleAudioFileSelect = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const relativePath = `sounds/${file.name}`;
+      updateAudioTrack(index, 'url', relativePath);
+    }
   };
 
   const handleImageFileSelect = (internalName: string, event: React.ChangeEvent<HTMLInputElement>) => {
@@ -531,13 +538,26 @@ const App: React.FC = () => {
                           className="w-full sm:w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-amber-500/20 outline-none"
                           placeholder="Alias (track:)"
                         />
-                        <input
-                          type="text"
-                          value={track.url}
-                          onChange={(e) => updateAudioTrack(idx, 'url', e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
-                          placeholder="Ruta (ej: sounds/musica.mp3)"
-                        />
+                        <div className="flex-1 flex gap-2">
+                          <input
+                            type="text"
+                            value={track.url}
+                            onChange={(e) => updateAudioTrack(idx, 'url', e.target.value)}
+                            className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-amber-500/20 outline-none font-mono"
+                            placeholder="Ruta (ej: sounds/musica.mp3)"
+                          />
+                          <div className="relative">
+                            <input
+                              type="file"
+                              accept="audio/*"
+                              className="absolute inset-0 opacity-0 cursor-pointer w-full"
+                              onChange={(e) => handleAudioFileSelect(idx, e)}
+                            />
+                            <button className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-2 whitespace-nowrap">
+                              <FolderOpen size={14} /> Seleccionar
+                            </button>
+                          </div>
+                        </div>
                         <button onClick={() => removeAudioTrack(idx)} className="text-red-300 hover:text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors ml-auto sm:ml-0">
                           <Trash2 size={16} />
                         </button>

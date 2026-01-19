@@ -43,7 +43,8 @@ const THEMES: Record<ThemeType, string> = {
     html, body { background-color: #000 !important; height: 100%; }
     body { color: #eee; font-family: 'Trirong', 'Georgia', serif; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
-    tw-link { color: #5cacee; cursor: pointer; }
+    tw-link { color: #5cacee; cursor: pointer; text-decoration: none !important; }
+    tw-link:hover { text-decoration: none !important; }
     tw-story { background-color: #000; min-height: 100vh; }
   `,
   parchment: `
@@ -82,21 +83,24 @@ const THEMES: Record<ThemeType, string> = {
         pointer-events: none;
         box-shadow: inset 0 0 100px rgba(109, 68, 35, 0.05);
     }
-    tw-link { color: #6d4423; font-weight: bold; text-decoration: underline; text-underline-offset: 3px; }
-    tw-link:hover { color: #d4a017; }
+    tw-link { color: #6d4423; font-weight: bold; text-decoration: none !important; }
+    tw-link:hover { color: #d4a017; text-decoration: none !important; }
   `,
   terminal: `
     html, body { background-color: #0d0d0d !important; height: 100%; }
     body { color: #00ff41; font-family: 'Courier New', monospace; }
     tw-story { background-color: #0d0d0d; min-height: 100vh; }
     tw-passage { padding: 50px; max-width: 900px; }
-    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; }
+    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; text-decoration: none !important; }
+    tw-link:hover { background-color: rgba(0, 255, 65, 0.1); text-decoration: none !important; }
   `,
   modern: `
     html, body { background-color: #f8fafc !important; height: 100%; }
     body { color: #0f172a; font-family: 'Inter', sans-serif; }
     tw-story { background-color: #f8fafc; min-height: 100vh; }
     tw-passage { padding: 60px; font-size: 1.1rem; max-width: 800px; }
+    tw-link { color: #2563eb; text-decoration: none !important; }
+    tw-link:hover { text-decoration: none !important; }
   `,
   custom: ''
 };
