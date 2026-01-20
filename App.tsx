@@ -1,13 +1,15 @@
 
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen
+  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { EpubContent, ProcessingStatus, AppConfig, ThemeType } from './types';
+
+const STORAGE_KEY = 'epub2twine_editor_draft_v1';
 
 const INTERACTIVE_TEMPLATE = `
 /* ========== FUENTES Y VARIABLES ========== */
@@ -104,7 +106,7 @@ tw-passage {
     box-shadow: 
         5px 5px 0px rgba(0,0,0,0.1),
         0 20px 40px rgba(0,0,0,0.5) !important;
-    max-width: 1000px; /* Aumentado de 900px */
+    max-width: 1000px; 
     width: 90%; 
     text-align: justify;
     text-justify: inter-word;
@@ -194,6 +196,7 @@ const App: React.FC = () => {
   const [epubData, setEpubData] = useState<EpubContent | null>(null);
   const [fileName, setFileName] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'edit' | 'multimedia' | 'features' | 'theme' | 'css' | 'preview'>('edit');
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const [config, setConfig] = useState<AppConfig>({
@@ -205,6 +208,43 @@ const App: React.FC = () => {
       useSaveSystem: true
     }
   });
+
+  // Efecto de carga inicial: buscar borrador en localStorage
+  useEffect(() => {
+    const savedDraft = localStorage.getItem(STORAGE_KEY);
+    if (savedDraft) {
+      try {
+        const parsed = JSON.parse(savedDraft);
+        if (parsed.epubData) {
+          setEpubData(parsed.epubData);
+          setConfig(parsed.config);
+          setFileName(parsed.fileName);
+          setStatus({ step: 'complete', message: 'Borrador recuperado.' });
+          setLastSaved(new Date().toLocaleTimeString());
+        }
+      } catch (e) {
+        console.error("Error al cargar el borrador:", e);
+      }
+    }
+  }, []);
+
+  // Efecto de autoguardado (debounced)
+  useEffect(() => {
+    if (!epubData) return;
+
+    const timeoutId = setTimeout(() => {
+      const dataToSave = {
+        epubData,
+        config,
+        fileName
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+      setLastSaved(new Date().toLocaleTimeString());
+      console.log("Proyecto guardado automáticamente.");
+    }, 2000); // Guardar tras 2 segundos de inactividad
+
+    return () => clearTimeout(timeoutId);
+  }, [epubData, config, fileName]);
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -265,9 +305,22 @@ const App: React.FC = () => {
   }, [epubData, config, fileName]);
 
   const reset = () => {
-    setEpubData(null);
-    setStatus({ step: 'idle', message: '' });
-    setFileName('');
+    if (confirm("¿Estás seguro de que quieres empezar un nuevo proyecto? Se borrará el borrador actual.")) {
+      localStorage.removeItem(STORAGE_KEY);
+      setEpubData(null);
+      setFileName('');
+      setLastSaved(null);
+      setStatus({ step: 'idle', message: '' });
+      setConfig({
+        theme: 'parchment',
+        customCss: INTERACTIVE_TEMPLATE,
+        imageMappings: {},
+        features: {
+          useMenu: true,
+          useSaveSystem: true
+        }
+      });
+    }
   };
 
   const loadInteractiveTemplate = () => {
@@ -302,6 +355,7 @@ const App: React.FC = () => {
               </div>
             )}
           </div>
+          <p className="text-slate-400 text-xs mt-6 font-medium">Tu progreso se guardará automáticamente en el navegador</p>
         </div>
       </div>
     );
@@ -314,11 +368,22 @@ const App: React.FC = () => {
           <div className="p-1.5 bg-amber-100 rounded-lg">
             <Sparkles className="w-5 h-5 text-amber-600" />
           </div>
-          <h1 className="font-bold text-lg text-slate-800 tracking-tight">ePub2Twine</h1>
-          <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200">{fileName}</span>
+          <div className="flex flex-col">
+            <h1 className="font-bold text-sm text-slate-800 tracking-tight leading-none mb-1">ePub2Twine</h1>
+            <div className="flex items-center gap-2">
+                <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200">{fileName}</span>
+                {lastSaved && (
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                        <History size={10} /> Borrador guardado: {lastSaved}
+                    </span>
+                )}
+            </div>
+          </div>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={reset} className="text-xs font-bold text-slate-400 hover:text-slate-600 px-3 py-1.5 transition-colors">Nuevo</button>
+          <button onClick={reset} className="text-xs font-bold text-slate-400 hover:text-red-500 px-3 py-1.5 transition-colors flex items-center gap-1">
+            <RefreshCcw size={14} /> Nuevo
+          </button>
           <button onClick={handleExport} className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-md active:scale-95">
             <Download className="w-4 h-4" /> Exportar Libro-Juego
           </button>
