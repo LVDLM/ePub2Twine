@@ -128,15 +128,28 @@ export async function parseEpub(file: File): Promise<EpubContent> {
     const introPassage: TwinePassage = {
       id: 0,
       name: "Características de esta edición",
-      content: `<h2>Características de esta edición</h2>
+      content: `
+        <h2 title="¡Atención!">¡Atención!</h2>
+
+  <p class="salto25 asangre">Este libro pertenece a la colección «AVENTURA SIN FIN», de «DUNGEONS &amp; DRAGONS». Entre sus páginas encontrarás la emoción de vivir muchas aventuras en tierras y reinos fantásticos, poblados de dragones, orcos, halflings, elfos, magos, etc.</p>
+
+  <p>Puedes leer el libro muchas veces y llegar a distintos finales, de modo que si tomas una decisión imprudente que te conduce a un fatal desenlace, retrocede al principio y comienza de nuevo.</p>
+
+  <p>Este relato contiene muchas elecciones: las hay sencillas, sensatas, temerarias… e incluso muy peligrosas. Estas elecciones las encontrarás siempre al final de las páginas.</p>
+
+  <p>Las páginas que no tengan elecciones debes leerlas normalmente, o sea, seguidas. Además, al final de cada libro encontrarás una relación y descripción de todos los seres extraños que aparecen en el relato.</p>
+  
+      <h2>Características de esta edición</h2>
 <p>Esta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.</p>
 <ul>
-    <li> 📒📖 abre el menú superior.</li>
-    <li> 💾 y 📁 guarda o carga tu progreso actual.</li>
+    <li> 📒 abre el menú superior.</li>
+    <li> 💾 guarda o 📁 carga tu progreso actual.</li>
     <li> 🔄 reinicia la historia desde el principio.</li>
     <li> 📖 cierra el menú de opciones.</li>
     <li> 📚 te devuelve a la biblioteca principal.</li>
 </ul>
+
+<p>Ten en cuenta que solo se guarda una partida: no hay vuelta atrás si tomas una decisión y guardas partida después.</p>
 
 <p align=center>[[Comenzar la aventura|${firstPassageName}]]</p>`,
       tags: ["intro"],
