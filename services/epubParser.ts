@@ -81,7 +81,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       const currentFilename = href.split('/').pop() || '';
       const passageName = hrefToPassageName[currentFilename] || `Pasaje ${i + 1}`;
       
-      // Procesamiento de Imágenes
+      // 1. Procesamiento de Imágenes
       doc.querySelectorAll('img, image').forEach(img => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
         const filename = src.split('/').pop() || src;
@@ -90,22 +90,46 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         img.parentNode?.replaceChild(marker, img);
       });
 
-      // Procesamiento de Enlaces (Conversión a Twine usando | para máxima compatibilidad)
+      // 2. Procesamiento de Enlaces explícitos (<a>)
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
         const linkText = anchor.textContent?.trim() || 'Continuar aventura';
-        
-        // Manejar anclas y rutas relativas (ej: section001.xhtml#part1)
         const [targetPath] = rawHref.split('#');
         const targetFilename = targetPath.split('/').pop() || '';
-        
         const targetName = hrefToPassageName[targetFilename];
         
         if (targetName) {
           anchor.replaceWith(doc.createTextNode(`[[${linkText}|${targetName}]]`));
         } else if (rawHref.startsWith('#')) {
-          // Enlaces internos en el mismo archivo
           anchor.replaceWith(doc.createTextNode(`${linkText}`));
+        }
+      });
+
+      // 3. NUEVO: Detección inteligente de "Pasa a la página X" en texto plano
+      doc.querySelectorAll('p').forEach(p => {
+        // Solo procesamos si no contiene ya enlaces de Twine procesados arriba
+        if (p.textContent && !p.textContent.includes('[[')) {
+          const text = p.innerHTML;
+          // Buscamos el patrón: Pasa a la página (numero) (punto opcional)
+          const pageRegex = /Pasa a la página (\d+)(\.)?/gi;
+          
+          const newHtml = text.replace(pageRegex, (match, num) => {
+            const pageNum = num;
+            // Buscamos si existe algún archivo que contenga "epl" + número
+            const targetFile = Object.keys(hrefToPassageName).find(fname => 
+              fname.toLowerCase().includes(`epl${pageNum}`)
+            );
+            
+            if (targetFile) {
+              const targetName = hrefToPassageName[targetFile];
+              return `[[${match}|${targetName}]]`;
+            }
+            return match;
+          });
+          
+          if (newHtml !== text) {
+            p.innerHTML = newHtml;
+          }
         }
       });
 
