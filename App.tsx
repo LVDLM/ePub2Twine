@@ -43,7 +43,7 @@ tw-story {
         linear-gradient(to bottom, #3d2b1f, #1a0f0a);
     background-attachment: fixed;
     color: #000000;
-    font-family: "Dalelands", serif;
+    font-family: 'Trirong', serif;
     font-size: 1.5em;
     line-height: 1.5em;
     min-height: 100vh;
