@@ -110,6 +110,7 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       });
 
       // 2. Procesamiento de Enlaces explícitos (<a>)
+      // Estos se procesan primero y se convierten en [[Texto|Destino]]
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
         const linkText = anchor.textContent?.trim() || 'Continuar aventura';
@@ -138,9 +139,14 @@ export async function parseEpub(file: File): Promise<EpubContent> {
 
       textNodes.forEach(node => {
         let text = node.nodeValue || '';
+        
+        // REGLA CRÍTICA: Si el nodo ya contiene "[[", significa que es un enlace 
+        // procesado en el paso anterior. No lo tocamos para evitar dobles enlaces.
+        if (text.includes('[[')) return;
+
         let modified = false;
 
-        // Primero: "Pasa a la página siguiente" (enlaza al siguiente en la lista)
+        // "Pasa a la página siguiente"
         if (nextPassageName && nextRegex.test(text)) {
             nextRegex.lastIndex = 0;
             text = text.replace(nextRegex, (match) => {
@@ -149,19 +155,17 @@ export async function parseEpub(file: File): Promise<EpubContent> {
             });
         }
 
-        // Segundo: "Pasa/Vuelve a la página X"
+        // "Pasa/Vuelve a la página X"
         if (pageRegex.test(text)) {
-          pageRegex.lastIndex = 0; // Reset regex
+          pageRegex.lastIndex = 0; 
           text = text.replace(pageRegex, (match, verb, num) => {
             const pageNum = num;
             
-            // Prioridad 1: Buscar archivos con fragmento f (ej: epl14f7)
             let targetFile = filenames.find(fname => {
               const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
               return baseName.startsWith(`epl${pageNum}f`);
             });
 
-            // Prioridad 2: Buscar archivo base (ej: epl14)
             if (!targetFile) {
               targetFile = filenames.find(fname => {
                 const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
