@@ -87,6 +87,19 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       const currentFilename = href.split('/').pop() || '';
       const passageName = hrefToPassageName[currentFilename] || `Pasaje ${i + 1}`;
       
+      // Determinar el nombre del SIGUIENTE pasaje para el enlace "Pasa a la página siguiente"
+      let nextPassageName = '';
+      if (i < spineItemsIds.length - 1) {
+          const nextIdRef = spineItemsIds[i + 1];
+          if (nextIdRef) {
+              const nextHref = manifestItems[nextIdRef];
+              if (nextHref) {
+                  const nextFilename = nextHref.split('/').pop() || '';
+                  nextPassageName = hrefToPassageName[nextFilename] || '';
+              }
+          }
+      }
+
       // 1. Procesamiento de Imágenes
       doc.querySelectorAll('img, image').forEach(img => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
@@ -111,45 +124,64 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         }
       });
 
-      // 3. Detección inteligente MULTI-ETIQUETA (p, li, span, etc)
-      // Buscamos en todos los elementos que suelen contener texto
-      doc.querySelectorAll('p, li, span, div, dt, dd').forEach(el => {
-        // Obtenemos el HTML interno para poder reemplazar manteniendo otras estructuras
-        let html = el.innerHTML;
-        
-        // Regex: insensible a mayúsculas, soporta cualquier espacio y el punto final opcional
-        const pageRegex = /pasa\s+a\s+la\s+página\s+(\d+)(\s*\.)?/gi;
-        
-        const newHtml = html.replace(pageRegex, (match, num) => {
-          const pageNum = num;
-          
-          // Buscamos un archivo que empiece por epl[Num]
-          // Damos prioridad a nombres que tengan sufijos como "f7" sobre el nombre base
-          const filenames = Object.keys(hrefToPassageName);
-          
-          // Intentar encontrar eplXf... primero (prioridad fragmento)
-          let targetFile = filenames.find(fname => {
-            const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
-            return baseName.startsWith(`epl${pageNum}f`);
-          });
+      // 3. Detección inteligente mediante TreeWalker (Escanea TODOS los nodos de texto)
+      const pageRegex = /(pasa|vuelve|ve|dir[íi]gete)\s+a\s+la\s+p[áa]gina\s+(\d+)(?:\s*\.)?/gi;
+      const nextRegex = /pasa\s+a\s+la\s+p[áa]gina\s+siguiente(?:\s*\.)?/gi;
+      const filenames = Object.keys(hrefToPassageName);
+      
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      const textNodes: Text[] = [];
+      let currentNode;
+      while (currentNode = walker.nextNode()) {
+        textNodes.push(currentNode as Text);
+      }
 
-          // Si no hay fragmento, buscar el base eplX
-          if (!targetFile) {
-            targetFile = filenames.find(fname => {
-              const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
-              return baseName === `epl${pageNum}`;
+      textNodes.forEach(node => {
+        let text = node.nodeValue || '';
+        let modified = false;
+
+        // Primero: "Pasa a la página siguiente" (enlaza al siguiente en la lista)
+        if (nextPassageName && nextRegex.test(text)) {
+            nextRegex.lastIndex = 0;
+            text = text.replace(nextRegex, (match) => {
+                modified = true;
+                return `[[${match}|${nextPassageName}]]`;
             });
-          }
-          
-          if (targetFile) {
-            const targetName = hrefToPassageName[targetFile];
-            return `[[${match}|${targetName}]]`;
-          }
-          return match;
-        });
-        
-        if (newHtml !== html) {
-          el.innerHTML = newHtml;
+        }
+
+        // Segundo: "Pasa/Vuelve a la página X"
+        if (pageRegex.test(text)) {
+          pageRegex.lastIndex = 0; // Reset regex
+          text = text.replace(pageRegex, (match, verb, num) => {
+            const pageNum = num;
+            
+            // Prioridad 1: Buscar archivos con fragmento f (ej: epl14f7)
+            let targetFile = filenames.find(fname => {
+              const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
+              return baseName.startsWith(`epl${pageNum}f`);
+            });
+
+            // Prioridad 2: Buscar archivo base (ej: epl14)
+            if (!targetFile) {
+              targetFile = filenames.find(fname => {
+                const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
+                return baseName === `epl${pageNum}`;
+              });
+            }
+
+            if (targetFile) {
+              const targetName = hrefToPassageName[targetFile];
+              modified = true;
+              return `[[${match}|${targetName}]]`;
+            }
+            return match;
+          });
+        }
+
+        if (modified) {
+          const span = doc.createElement('span');
+          span.innerHTML = text;
+          node.parentNode?.replaceChild(span, node);
         }
       });
 
