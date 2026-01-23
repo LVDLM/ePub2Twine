@@ -3,7 +3,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History
+  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History, ArrowRight
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -197,6 +197,7 @@ const App: React.FC = () => {
   const [fileName, setFileName] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'edit' | 'multimedia' | 'features' | 'theme' | 'css' | 'preview'>('edit');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [foundDraft, setFoundDraft] = useState<any>(null); // Estado para almacenar el borrador encontrado pero no cargado
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const [config, setConfig] = useState<AppConfig>({
@@ -209,28 +210,36 @@ const App: React.FC = () => {
     }
   });
 
-  // Efecto de carga inicial: buscar borrador en localStorage
+  // Efecto de carga inicial: buscar borrador en localStorage SIN cargarlo automáticamente
   useEffect(() => {
     const savedDraft = localStorage.getItem(STORAGE_KEY);
     if (savedDraft) {
       try {
         const parsed = JSON.parse(savedDraft);
         if (parsed.epubData) {
-          setEpubData(parsed.epubData);
-          setConfig(parsed.config);
-          setFileName(parsed.fileName);
-          setStatus({ step: 'complete', message: 'Borrador recuperado.' });
-          setLastSaved(new Date().toLocaleTimeString());
+          // Guardamos el borrador en memoria pero NO cambiamos el estado principal ni el status
+          setFoundDraft(parsed);
         }
       } catch (e) {
-        console.error("Error al cargar el borrador:", e);
+        console.error("Error al leer el borrador:", e);
       }
     }
   }, []);
 
-  // Efecto de autoguardado (debounced)
+  // Función para cargar explícitamente el borrador
+  const loadDraft = () => {
+    if (foundDraft) {
+      setEpubData(foundDraft.epubData);
+      setConfig(foundDraft.config);
+      setFileName(foundDraft.fileName);
+      setStatus({ step: 'complete', message: 'Borrador recuperado.' });
+      setLastSaved(new Date().toLocaleTimeString());
+    }
+  };
+
+  // Efecto de autoguardado (debounced) - solo guarda si estamos en modo edición (complete)
   useEffect(() => {
-    if (!epubData) return;
+    if (!epubData || status.step !== 'complete') return;
 
     const timeoutId = setTimeout(() => {
       const dataToSave = {
@@ -244,11 +253,15 @@ const App: React.FC = () => {
     }, 2000); // Guardar tras 2 segundos de inactividad
 
     return () => clearTimeout(timeoutId);
-  }, [epubData, config, fileName]);
+  }, [epubData, config, fileName, status.step]);
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+
+    // Si había un borrador pendiente y el usuario sube un archivo nuevo, limpiamos el borrador
+    localStorage.removeItem(STORAGE_KEY);
+    setFoundDraft(null);
 
     setFileName(file.name.replace('.epub', ''));
     setStatus({ step: 'unzipping', message: 'Leyendo EPUB...' });
@@ -308,6 +321,7 @@ const App: React.FC = () => {
     if (confirm("¿Estás seguro de que quieres empezar un nuevo proyecto? Se borrará el borrador actual.")) {
       localStorage.removeItem(STORAGE_KEY);
       setEpubData(null);
+      setFoundDraft(null); // Importante: limpiar también el borrador en memoria
       setFileName('');
       setLastSaved(null);
       setStatus({ step: 'idle', message: '' });
@@ -340,22 +354,50 @@ const App: React.FC = () => {
             <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight">ePub2Twine</h1>
             <p className="text-slate-500 font-medium">Conversor Profesional de Libros-Juego</p>
           </header>
-          <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
-            {status.step === 'unzipping' ? (
-              <div className="py-10">
-                <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
-                <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando EPUB...</p>
-              </div>
-            ) : (
-              <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group">
-                <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                <FileUp className="w-12 h-12 text-slate-300 group-hover:text-amber-500 mx-auto mb-4 transition-colors" />
-                <p className="font-bold text-slate-700">Seleccionar EPUB</p>
-                <p className="text-slate-400 text-sm mt-2">Los enlaces se convertirán automáticamente a pasajes de Twine</p>
+          
+          <div className="space-y-4">
+            {/* Si existe un borrador, mostramos la opción de recuperarlo */}
+            {foundDraft && status.step === 'idle' && (
+              <div 
+                onClick={loadDraft}
+                className="bg-white p-6 rounded-3xl shadow-lg border border-amber-200 hover:border-amber-400 hover:shadow-xl transition-all cursor-pointer group text-left relative overflow-hidden"
+              >
+                <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                   <History className="w-24 h-24 text-amber-500" />
+                </div>
+                <div className="relative z-10">
+                   <div className="flex items-center justify-between mb-2">
+                      <span className="bg-amber-100 text-amber-700 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Sesión anterior</span>
+                      <ArrowRight className="text-amber-500 w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                   </div>
+                   <h3 className="text-lg font-bold text-slate-800 mb-1 truncate">{foundDraft.fileName || 'Proyecto sin nombre'}</h3>
+                   <p className="text-slate-400 text-xs">Haz clic para continuar editando donde lo dejaste.</p>
+                </div>
               </div>
             )}
+
+            <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
+              {status.step === 'unzipping' ? (
+                <div className="py-10">
+                  <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
+                  <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando EPUB...</p>
+                </div>
+              ) : (
+                <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group">
+                  <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                  <FileUp className="w-12 h-12 text-slate-300 group-hover:text-amber-500 mx-auto mb-4 transition-colors" />
+                  <p className="font-bold text-slate-700">
+                    {foundDraft ? 'O empieza uno nuevo' : 'Seleccionar EPUB'}
+                  </p>
+                  <p className="text-slate-400 text-sm mt-2">
+                    {foundDraft ? 'Subir un nuevo archivo reemplazará el borrador actual.' : 'Los enlaces se convertirán automáticamente a pasajes de Twine'}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
-          <p className="text-slate-400 text-xs mt-6 font-medium">Tu progreso se guardará automáticamente en el navegador</p>
+          
+          <p className="text-slate-400 text-xs mt-6 font-medium">Tu progreso se guarda en el navegador</p>
         </div>
       </div>
     );
