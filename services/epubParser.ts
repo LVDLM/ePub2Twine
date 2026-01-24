@@ -1,116 +1,203 @@
 
-import { EpubContent, TwinePassage } from '../types';
+import JSZip from 'jszip';
+import { EpubContent, TwinePassage, ParsingMode } from '../types';
 
-declare const JSZip: any;
+/* ==================================================================================
+   UTILIDADES COMUNES
+   ================================================================================== */
+
+/**
+ * Busca elementos en el árbol XML ignorando namespaces y mayúsculas/minúsculas.
+ * Soluciona el problema de "Refs=0 / Manifest=0" en EPUBs con prefijos (opf:item) 
+ * o mayúsculas (Item vs item).
+ */
+function findElements(doc: Document | Element, tagName: string): Element[] {
+  // 1. Intento rápido estándar (sensible a mayúsculas en XML puro)
+  const standard = doc.getElementsByTagName(tagName);
+  if (standard.length > 0) return Array.from(standard);
+
+  // 2. Búsqueda manual robusta (ignora prefijos y case)
+  const all = doc.getElementsByTagName("*");
+  const results: Element[] = [];
+  const target = tagName.toLowerCase();
+  
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    const local = (el.localName || el.nodeName).split(':').pop() || "";
+    
+    if (local.toLowerCase() === target) {
+      results.push(el);
+    }
+  }
+  return results;
+}
+
+/**
+ * Obtiene el texto de un nodo XML de forma segura
+ */
+function getXmlText(doc: Document | Element, tagName: string): string | null {
+  const els = findElements(doc, tagName);
+  return els.length > 0 ? els[0].textContent : null;
+}
+
+/**
+ * Obtiene el texto de un archivo dentro del ZIP manejando errores de codificación
+ */
+async function safeGetZipText(zip: JSZip, path: string): Promise<string | undefined> {
+  let file = zip.file(path);
+  if (file) return await file.async("text");
+
+  const decodedPath = decodeURIComponent(path);
+  file = zip.file(decodedPath);
+  if (file) return await file.async("text");
+
+  const lowerPath = decodedPath.toLowerCase();
+  const foundPath = Object.keys(zip.files).find(f => f.toLowerCase() === lowerPath);
+  
+  if (foundPath) return await zip.file(foundPath)!.async("text");
+  
+  return undefined;
+}
 
 function getPassageNameFromFilename(filename: string): string {
-  // Eliminar extensiones y normalizar a minúsculas
   const cleanName = filename.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
   
-  // Si el archivo sigue la convención "epl", mantenemos el nombre exacto 
-  // para que coincida con las referencias cruzadas automáticas.
-  if (cleanName.startsWith('epl')) {
-    return cleanName;
-  }
+  if (cleanName.startsWith('epl')) return cleanName;
 
-  // Patrón para finales complejos: 84f8 -> Párrafo84F8 (si no es epl)
   const finalMatch = cleanName.match(/^(\d+)f(\d+)$/);
-  if (finalMatch) {
-    const pNum = finalMatch[1];
-    const fNum = finalMatch[2];
-    return `Párrafo${pNum}F${fNum}`;
-  }
+  if (finalMatch) return `Párrafo${finalMatch[1]}F${finalMatch[2]}`;
   
-  // Patrón para secciones numéricas directas: 119 -> Párrafo 119
   const numericMatch = cleanName.match(/^(\d+)$/);
-  if (numericMatch) {
-    return `Párrafo ${numericMatch[1]}`;
-  }
+  if (numericMatch) return `Párrafo ${numericMatch[1]}`;
 
-  // Fallback para nombres textuales: capitalizar primera letra
   return cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
 }
 
-export async function parseEpub(file: File): Promise<EpubContent> {
+/**
+ * Función principal de entrada
+ */
+export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubContent> {
   const zip = new JSZip();
   const content = await zip.loadAsync(file);
   
-  const containerXmlStr = await content.file("META-INF/container.xml")?.async("text");
-  if (!containerXmlStr) throw new Error("Archivo container.xml no encontrado en el EPUB.");
-  
-  const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
-  const opfPath = containerXml.querySelector("rootfile")?.getAttribute("full-path");
-  if (!opfPath) throw new Error("No se pudo localizar el archivo OPF del manifiesto.");
-  
+  // 1. Localizar el archivo OPF
+  let opfPath = "";
+  const containerXmlStr = await safeGetZipText(content, "META-INF/container.xml");
+  if (containerXmlStr) {
+    const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
+    const rootfiles = findElements(containerXml, "rootfile");
+    if (rootfiles.length > 0) {
+      opfPath = rootfiles[0].getAttribute("full-path") || "";
+    }
+  }
+
+  if (!opfPath) {
+    const allFiles = Object.keys(content.files);
+    opfPath = allFiles.find(f => f.toLowerCase().endsWith(".opf")) || "";
+  }
+
+  if (!opfPath) throw new Error("No se pudo localizar el archivo OPF.");
+
+  // 2. Leer y parsear el OPF
+  const opfStr = await safeGetZipText(content, opfPath);
+  if (!opfStr) throw new Error(`No se pudo leer el archivo OPF.`);
+
   const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
-  const opfStr = await content.file(opfPath)?.async("text");
-  const opfXml = new DOMParser().parseFromString(opfStr || "", "text/xml");
+  const opfXml = new DOMParser().parseFromString(opfStr, "text/xml");
+
+  const title = getXmlText(opfXml, "title") || "Libro Juego Interactivo";
+  const author = getXmlText(opfXml, "creator") || "Autor desconocido";
   
-  const title = opfXml.querySelector("title")?.textContent || "Libro Juego Interactivo";
-  const author = opfXml.querySelector("creator")?.textContent || "Autor desconocido";
-  
+  // 3. Mapear Manifiesto (ID -> Path)
   const manifestItems: Record<string, string> = {};
-  opfXml.querySelectorAll("manifest > item").forEach(item => {
+  const items = findElements(opfXml, "item");
+  
+  items.forEach(item => {
     const id = item.getAttribute("id");
     const href = item.getAttribute("href");
-    if (id && href) manifestItems[id] = href;
+    if (id && href) {
+      manifestItems[id] = decodeURIComponent(href);
+    }
   });
   
-  const spineItemsIds = Array.from(opfXml.querySelectorAll("spine > itemref"))
-    .map(ref => ref.getAttribute("idref"));
-    
+  // 4. Obtener orden de lectura (Spine)
+  const itemrefs = findElements(opfXml, "itemref");
+  let spineItemsIds = itemrefs
+    .map(ref => ref.getAttribute("idref"))
+    .filter(id => id !== null) as string[];
+
+  if (spineItemsIds.length === 0) {
+    spineItemsIds = items
+      .filter(item => {
+        const mediaType = item.getAttribute("media-type") || "";
+        const href = item.getAttribute("href") || "";
+        return mediaType.includes("html") || href.match(/\.(html|xhtml|htm)$/i);
+      })
+      .map(item => item.getAttribute("id"))
+      .filter(id => id !== null) as string[];
+  }
+
+  // 5. Delegar a la estrategia seleccionada
+  if (mode === 'paragraphs') {
+    return parseByParagraphs(content, spineItemsIds, manifestItems, opfDir, title, author);
+  } else {
+    return parseByPages(content, spineItemsIds, manifestItems, opfDir, title, author);
+  }
+}
+
+/* ==================================================================================
+   ESTRATEGIA 1: MODO PÁGINAS (Original / Choose Your Own Adventure)
+   ================================================================================== */
+
+async function parseByPages(
+  zipContent: JSZip, 
+  spineItemsIds: (string | null)[], 
+  manifestItems: Record<string, string>, 
+  opfDir: string,
+  title: string,
+  author: string
+): Promise<EpubContent> {
+  
   const passages: TwinePassage[] = [];
   const hrefToPassageName: Record<string, string> = {};
   const foundImages = new Set<string>();
 
-  // Primera pasada: Mapear todos los archivos a nombres de pasajes
   spineItemsIds.forEach((idref) => {
     if (!idref) return;
     const href = manifestItems[idref];
     if (!href) return;
     const filename = href.split('/').pop() || href;
-    const pName = getPassageNameFromFilename(filename);
-    hrefToPassageName[filename] = pName;
+    hrefToPassageName[filename] = getPassageNameFromFilename(filename);
   });
 
-  // Segunda pasada: Extraer contenido y transformar enlaces
   for (let i = 0; i < spineItemsIds.length; i++) {
     const idref = spineItemsIds[i];
     if (!idref) continue;
     
     const href = manifestItems[idref];
     const fullPath = opfDir + href;
-    const xhtmlStr = await content.file(fullPath)?.async("text");
+    const xhtmlStr = await safeGetZipText(zipContent, fullPath);
     
     if (xhtmlStr) {
       const doc = new DOMParser().parseFromString(xhtmlStr, "text/html");
       const currentFilename = href.split('/').pop() || '';
       const passageName = hrefToPassageName[currentFilename] || `Pasaje ${i + 1}`;
       
-      // Determinar el nombre del SIGUIENTE pasaje para el enlace "Pasa a la página siguiente"
       let nextPassageName = '';
       if (i < spineItemsIds.length - 1) {
           const nextIdRef = spineItemsIds[i + 1];
-          if (nextIdRef) {
-              const nextHref = manifestItems[nextIdRef];
-              if (nextHref) {
-                  const nextFilename = nextHref.split('/').pop() || '';
-                  nextPassageName = hrefToPassageName[nextFilename] || '';
-              }
+          if (nextIdRef && manifestItems[nextIdRef]) {
+             nextPassageName = hrefToPassageName[manifestItems[nextIdRef].split('/').pop() || ''] || '';
           }
       }
 
-      // 1. Procesamiento de Imágenes
       doc.querySelectorAll('img, image').forEach(img => {
         const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
         const filename = src.split('/').pop() || src;
         if (filename) foundImages.add(filename);
-        const marker = doc.createTextNode(`[IMAGE:${filename}]`);
-        img.parentNode?.replaceChild(marker, img);
+        img.parentNode?.replaceChild(doc.createTextNode(`[IMAGE:${filename}]`), img);
       });
 
-      // 2. Procesamiento de Enlaces explícitos (<a>)
-      // Estos se procesan primero y se convierten en [[Texto|Destino]]
       doc.querySelectorAll('a').forEach(anchor => {
         const rawHref = anchor.getAttribute('href') || '';
         const linkText = anchor.textContent?.trim() || 'Continuar aventura';
@@ -125,7 +212,6 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         }
       });
 
-      // 3. Detección inteligente mediante TreeWalker (Escanea TODOS los nodos de texto)
       const pageRegex = /(pasa|vuelve|ve|dir[íi]gete)\s+a\s+la\s+p[áa]gina\s+(\d+)(?:\s*\.)?/gi;
       const nextRegex = /pasa\s+a\s+la\s+p[áa]gina\s+siguiente(?:\s*\.)?/gi;
       const filenames = Object.keys(hrefToPassageName);
@@ -133,50 +219,31 @@ export async function parseEpub(file: File): Promise<EpubContent> {
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       const textNodes: Text[] = [];
       let currentNode;
-      while (currentNode = walker.nextNode()) {
-        textNodes.push(currentNode as Text);
-      }
+      while (currentNode = walker.nextNode()) textNodes.push(currentNode as Text);
 
       textNodes.forEach(node => {
         let text = node.nodeValue || '';
-        
-        // REGLA CRÍTICA: Si el nodo ya contiene "[[", significa que es un enlace 
-        // procesado en el paso anterior. No lo tocamos para evitar dobles enlaces.
         if (text.includes('[[')) return;
 
         let modified = false;
 
-        // "Pasa a la página siguiente"
         if (nextPassageName && nextRegex.test(text)) {
             nextRegex.lastIndex = 0;
-            text = text.replace(nextRegex, (match) => {
+            text = text.replace(nextRegex, match => {
                 modified = true;
                 return `[[${match}|${nextPassageName}]]`;
             });
         }
 
-        // "Pasa/Vuelve a la página X"
         if (pageRegex.test(text)) {
           pageRegex.lastIndex = 0; 
-          text = text.replace(pageRegex, (match, verb, num) => {
-            const pageNum = num;
-            
-            let targetFile = filenames.find(fname => {
-              const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
-              return baseName.startsWith(`epl${pageNum}f`);
-            });
-
-            if (!targetFile) {
-              targetFile = filenames.find(fname => {
-                const baseName = fname.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
-                return baseName === `epl${pageNum}`;
-              });
-            }
+          text = text.replace(pageRegex, (match, _, num) => {
+            let targetFile = filenames.find(f => f.toLowerCase().replace(/\..+$/, '').startsWith(`epl${num}f`)) || 
+                             filenames.find(f => f.toLowerCase().replace(/\..+$/, '') === `epl${num}`);
 
             if (targetFile) {
-              const targetName = hrefToPassageName[targetFile];
               modified = true;
-              return `[[${match}|${targetName}]]`;
+              return `[[${match}|${hrefToPassageName[targetFile]}]]`;
             }
             return match;
           });
@@ -189,43 +256,122 @@ export async function parseEpub(file: File): Promise<EpubContent> {
         }
       });
 
-      let bodyContent = `<h1 class="oculto">${passageName}</h1>\n` + doc.body.innerHTML;
-
-      passages.push({
-        id: i + 1,
-        name: passageName,
-        content: bodyContent,
-        tags: [],
-        omitted: false
-      });
+      passages.push({ id: i + 1, name: passageName, content: `<h1 class="oculto">${passageName}</h1>\n` + doc.body.innerHTML, tags: [], omitted: false });
     }
   }
 
-  // Pasaje de introducción
-  if (passages.length > 0) {
-    const firstPassageName = passages[0].name;
-    const introPassage: TwinePassage = {
-      id: 0,
-      name: "Características de esta edición",
-      content: `
-        <h2 title="¡Atención!">¡Atención!</h2>
-        <p class="salto25 asangre">Este libro pertenece a la colección «AVENTURA SIN FIN», de «DUNGEONS &amp; DRAGONS». Entre sus páginas encontrarás la emoción de vivir muchas aventuras en tierras y reinos fantásticos.</p>
-        <p>Puedes leer el libro muchas veces y llegar a distintos finales.</p>
-        <h2>Características de esta edición</h2>
-        <p>Esta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.</p>
-        <ul>
-            <li> 📒 abre el menú superior.</li>
-            <li> 💾 guarda o 📁 carga tu progreso actual.</li>
-            <li> 🔄 reinicia la historia.</li>
-            <li> 📖 cierra el menú de opciones.</li>
-            <li> 📚 te devuelve a la biblioteca principal.</li>
-        </ul>
-        <p align=center>[[Comenzar la aventura|${firstPassageName}]]</p>`,
-      tags: ["intro"],
-      omitted: false
-    };
-    passages.unshift(introPassage);
+  addIntroPassage(passages);
+  const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+  return { storyId, title, author, passages, images: Array.from(foundImages) };
+}
+
+/* ==================================================================================
+   ESTRATEGIA 2: MODO PÁRRAFOS (Fighting Fantasy / Rol)
+   ================================================================================== */
+
+async function parseByParagraphs(
+  zipContent: JSZip, 
+  spineItemsIds: (string | null)[], 
+  manifestItems: Record<string, string>, 
+  opfDir: string,
+  title: string,
+  author: string
+): Promise<EpubContent> {
+  
+  const passages: TwinePassage[] = [];
+  const foundImages = new Set<string>();
+  let fullHtmlContent = "";
+  let filesProcessed = 0;
+
+  for (const idref of spineItemsIds) {
+    if (!idref) continue;
+    const href = manifestItems[idref];
+    if (!href) continue;
+
+    const fullPath = opfDir ? (opfDir + href) : href;
+    const xhtmlStr = await safeGetZipText(zipContent, fullPath);
+
+    if (xhtmlStr) {
+      filesProcessed++;
+      const doc = new DOMParser().parseFromString(xhtmlStr, "text/html");
+      
+      doc.querySelectorAll('img, image').forEach(img => {
+        const src = img.getAttribute('src') || img.getAttribute('xlink:href') || '';
+        const filename = src.split('/').pop() || src;
+        if (filename) foundImages.add(filename);
+        img.parentNode?.replaceChild(doc.createTextNode(`[IMAGE:${filename}]`), img);
+      });
+
+      fullHtmlContent += doc.body.innerHTML + "\n<br class='file-separator'>\n";
+    }
+  }
+  
+  if (filesProcessed === 0) {
+      throw new Error(`No se pudo leer contenido HTML.`);
   }
 
-  return { title, author, passages, images: Array.from(foundImages) };
+  const headerRegex = /<\s*(?:b|strong|h[1-6])\s*[^>]*>\s*(\d+)\s*<\/\s*(?:b|strong|h[1-6])\s*>/gi;
+  const matches = [...fullHtmlContent.matchAll(headerRegex)];
+
+  if (matches.length === 0) {
+    passages.push({
+        id: 0,
+        name: "Error",
+        content: `<h2>No se detectaron números de pasaje</h2>`,
+        tags: ["error"],
+        omitted: false
+    });
+    const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+    return { storyId, title, author, passages, images: Array.from(foundImages) };
+  }
+
+  const firstMatchIndex = matches[0].index;
+  if (firstMatchIndex !== undefined && firstMatchIndex > 0) {
+    const introContent = fullHtmlContent.substring(0, firstMatchIndex);
+    if (introContent.trim().length > 0) {
+      passages.push({ id: 0, name: "Introducción", content: cleanContent(processLinksInText(introContent)), tags: ["intro"], omitted: false });
+    }
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const passageNum = matches[i][1];
+    const start = (matches[i].index || 0) + matches[i][0].length;
+    const end = (i < matches.length - 1) ? matches[i + 1].index : fullHtmlContent.length;
+    passages.push({
+      id: parseInt(passageNum),
+      name: passageNum,
+      content: `<h2 class="passage-number">${passageNum}</h2>` + cleanContent(processLinksInText(fullHtmlContent.substring(start, end))),
+      tags: [],
+      omitted: false
+    });
+  }
+
+  if (!passages.find(p => p.id === 0)) addIntroPassage(passages, matches[0][1]);
+  const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+  return { storyId, title, author, passages, images: Array.from(foundImages) };
+}
+
+function cleanContent(html: string): string {
+  return html.replace(/(?:<br[^>]*>|^)\s*\d+\s*(?:<br[^>]*>)/gi, '<br/>');
+}
+
+function processLinksInText(html: string): string {
+  const linkRegex = /(?:pasa|ve|vuelve|dir[íi]gete|consulta|turo|n[úu]mero|secci[óo]n|p[áa]gina)\s+(?:a\s+la\s+(?:secci[óo]n|p[áa]gina)\s+)?(?:al?)\s*(?:<[^>]+>)*\s*(\d+)\s*(?:<[^>]+>)*/gi;
+  return html.replace(linkRegex, (match, num) => {
+    const cleanLabel = match.replace(/<[^>]+>/g, '').trim();
+    return `[[${cleanLabel}|${num}]]`;
+  });
+}
+
+function addIntroPassage(passages: TwinePassage[], firstLinkTarget?: string) {
+  if (passages.length > 0 && passages[0].id !== 0) {
+    const target = firstLinkTarget || passages[0].name;
+    passages.unshift({
+      id: 0,
+      name: "Inicio",
+      content: `<h2>¡Bienvenido!</h2><p>Libro convertido automáticamente.</p><p align=center>[[Comenzar aventura|${target}]]</p>`,
+      tags: ["intro"],
+      omitted: false
+    });
+  }
 }

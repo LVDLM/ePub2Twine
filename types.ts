@@ -8,6 +8,7 @@ export interface TwinePassage {
 }
 
 export interface EpubContent {
+  storyId: string;
   title: string;
   author: string;
   passages: TwinePassage[];
@@ -15,6 +16,8 @@ export interface EpubContent {
 }
 
 export type ThemeType = 'noir' | 'parchment' | 'terminal' | 'modern' | 'custom';
+
+export type ParsingMode = 'pages' | 'paragraphs';
 
 export interface AppConfig {
   theme: ThemeType;

@@ -3,11 +3,11 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History, ArrowRight
+  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History, ArrowRight, BookOpen, ScrollText
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
-import { EpubContent, ProcessingStatus, AppConfig, ThemeType } from './types';
+import { EpubContent, ProcessingStatus, AppConfig, ThemeType, ParsingMode } from './types';
 
 const STORAGE_KEY = 'epub2twine_editor_draft_v1';
 
@@ -197,8 +197,11 @@ const App: React.FC = () => {
   const [fileName, setFileName] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'edit' | 'multimedia' | 'features' | 'theme' | 'css' | 'preview'>('edit');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
-  const [foundDraft, setFoundDraft] = useState<any>(null); // Estado para almacenar el borrador encontrado pero no cargado
+  const [foundDraft, setFoundDraft] = useState<any>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  
+  // Nuevo estado para el modo de parseo
+  const [parsingMode, setParsingMode] = useState<ParsingMode>('pages');
 
   const [config, setConfig] = useState<AppConfig>({
     theme: 'parchment',
@@ -210,14 +213,12 @@ const App: React.FC = () => {
     }
   });
 
-  // Efecto de carga inicial: buscar borrador en localStorage SIN cargarlo automáticamente
   useEffect(() => {
     const savedDraft = localStorage.getItem(STORAGE_KEY);
     if (savedDraft) {
       try {
         const parsed = JSON.parse(savedDraft);
         if (parsed.epubData) {
-          // Guardamos el borrador en memoria pero NO cambiamos el estado principal ni el status
           setFoundDraft(parsed);
         }
       } catch (e) {
@@ -226,7 +227,6 @@ const App: React.FC = () => {
     }
   }, []);
 
-  // Función para cargar explícitamente el borrador
   const loadDraft = () => {
     if (foundDraft) {
       setEpubData(foundDraft.epubData);
@@ -237,7 +237,6 @@ const App: React.FC = () => {
     }
   };
 
-  // Efecto de autoguardado (debounced) - solo guarda si estamos en modo edición (complete)
   useEffect(() => {
     if (!epubData || status.step !== 'complete') return;
 
@@ -250,7 +249,7 @@ const App: React.FC = () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
       setLastSaved(new Date().toLocaleTimeString());
       console.log("Proyecto guardado automáticamente.");
-    }, 2000); // Guardar tras 2 segundos de inactividad
+    }, 2000); 
 
     return () => clearTimeout(timeoutId);
   }, [epubData, config, fileName, status.step]);
@@ -259,15 +258,16 @@ const App: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Si había un borrador pendiente y el usuario sube un archivo nuevo, limpiamos el borrador
     localStorage.removeItem(STORAGE_KEY);
     setFoundDraft(null);
 
     setFileName(file.name.replace('.epub', ''));
-    setStatus({ step: 'unzipping', message: 'Leyendo EPUB...' });
+    setStatus({ step: 'unzipping', message: `Analizando en modo ${parsingMode === 'paragraphs' ? 'Párrafos' : 'Páginas'}...` });
 
     try {
-      const data = await parseEpub(file);
+      // Pasamos el modo seleccionado al parser
+      const data = await parseEpub(file, parsingMode);
+      
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
       data.images.forEach(img => initialMappings[img] = `img/${img}`);
@@ -321,7 +321,7 @@ const App: React.FC = () => {
     if (confirm("¿Estás seguro de que quieres empezar un nuevo proyecto? Se borrará el borrador actual.")) {
       localStorage.removeItem(STORAGE_KEY);
       setEpubData(null);
-      setFoundDraft(null); // Importante: limpiar también el borrador en memoria
+      setFoundDraft(null); 
       setFileName('');
       setLastSaved(null);
       setStatus({ step: 'idle', message: '' });
@@ -346,8 +346,8 @@ const App: React.FC = () => {
   if (status.step === 'idle' || status.step === 'unzipping') {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
-        <div className="max-w-xl w-full text-center">
-          <header className="mb-8">
+        <div className="max-w-3xl w-full text-center">
+          <header className="mb-10">
             <div className="inline-flex p-3 bg-amber-100 rounded-2xl mb-4 shadow-sm">
               <Sparkles className="w-10 h-10 text-amber-600" />
             </div>
@@ -355,12 +355,11 @@ const App: React.FC = () => {
             <p className="text-slate-500 font-medium">Conversor Profesional de Libros-Juego</p>
           </header>
           
-          <div className="space-y-4">
-            {/* Si existe un borrador, mostramos la opción de recuperarlo */}
+          <div className="space-y-6">
             {foundDraft && status.step === 'idle' && (
               <div 
                 onClick={loadDraft}
-                className="bg-white p-6 rounded-3xl shadow-lg border border-amber-200 hover:border-amber-400 hover:shadow-xl transition-all cursor-pointer group text-left relative overflow-hidden"
+                className="bg-white p-6 rounded-3xl shadow-lg border border-amber-200 hover:border-amber-400 hover:shadow-xl transition-all cursor-pointer group text-left relative overflow-hidden mb-8"
               >
                 <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
                    <History className="w-24 h-24 text-amber-500" />
@@ -376,28 +375,76 @@ const App: React.FC = () => {
               </div>
             )}
 
-            <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
-              {status.step === 'unzipping' ? (
-                <div className="py-10">
-                  <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
-                  <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando EPUB...</p>
-                </div>
-              ) : (
-                <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group">
-                  <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                  <FileUp className="w-12 h-12 text-slate-300 group-hover:text-amber-500 mx-auto mb-4 transition-colors" />
-                  <p className="font-bold text-slate-700">
-                    {foundDraft ? 'O empieza uno nuevo' : 'Seleccionar EPUB'}
+            {status.step === 'unzipping' ? (
+              <div className="py-10 bg-white rounded-3xl shadow-xl border border-slate-200">
+                <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
+                <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando EPUB...</p>
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-6 text-left">
+                {/* Opción 1: Modo Páginas */}
+                <div 
+                  className={`bg-white p-6 rounded-3xl border-2 cursor-pointer transition-all hover:shadow-xl relative overflow-hidden group ${parsingMode === 'pages' ? 'border-amber-500 ring-4 ring-amber-500/10' : 'border-slate-200 hover:border-amber-300'}`}
+                  onClick={() => setParsingMode('pages')}
+                >
+                  <div className="flex justify-between items-start mb-4">
+                     <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                        <BookOpen size={24} />
+                     </div>
+                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${parsingMode === 'pages' ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200'}`}>
+                        {parsingMode === 'pages' && <CheckSquare size={14} />}
+                     </div>
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-800 mb-2">Modo Novela (Páginas)</h3>
+                  <p className="text-slate-500 text-xs mb-4 leading-relaxed">
+                     Para libros tipo <em>Elige tu propia aventura</em> donde cada archivo HTML del EPUB es un pasaje o página diferente.
                   </p>
-                  <p className="text-slate-400 text-sm mt-2">
-                    {foundDraft ? 'Subir un nuevo archivo reemplazará el borrador actual.' : 'Los enlaces se convertirán automáticamente a pasajes de Twine'}
-                  </p>
+                  <div className="bg-slate-50 p-2 rounded text-[10px] font-mono text-slate-400 border border-slate-100">
+                     Archivo1.html &rarr; Pasaje 1<br/>
+                     Archivo2.html &rarr; Pasaje 2
+                  </div>
                 </div>
-              )}
-            </div>
+
+                {/* Opción 2: Modo Párrafos */}
+                <div 
+                  className={`bg-white p-6 rounded-3xl border-2 cursor-pointer transition-all hover:shadow-xl relative overflow-hidden group ${parsingMode === 'paragraphs' ? 'border-amber-500 ring-4 ring-amber-500/10' : 'border-slate-200 hover:border-amber-300'}`}
+                  onClick={() => setParsingMode('paragraphs')}
+                >
+                  <div className="flex justify-between items-start mb-4">
+                     <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
+                        <ScrollText size={24} />
+                     </div>
+                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${parsingMode === 'paragraphs' ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200'}`}>
+                        {parsingMode === 'paragraphs' && <CheckSquare size={14} />}
+                     </div>
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-800 mb-2">Modo Rol (Párrafos)</h3>
+                  <p className="text-slate-500 text-xs mb-4 leading-relaxed">
+                     Para libros tipo <em>Fighting Fantasy</em> o <em>D&D</em>. Todo el texto está junto y se divide por números en negrita.
+                  </p>
+                  <div className="bg-slate-50 p-2 rounded text-[10px] font-mono text-slate-400 border border-slate-100">
+                     &lt;b&gt;1&lt;/b&gt; ...texto...<br/>
+                     &lt;b&gt;2&lt;/b&gt; ...texto...
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Zona de Upload */}
+            {status.step !== 'unzipping' && (
+              <div className="mt-8 relative group">
+                <div className="absolute -inset-1 bg-gradient-to-r from-amber-400 to-orange-400 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
+                <div className="relative bg-white border-2 border-dashed border-slate-300 rounded-xl p-8 hover:bg-slate-50 transition-all flex flex-col items-center justify-center cursor-pointer">
+                  <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-20" />
+                  <FileUp className="w-10 h-10 text-slate-400 mb-3 group-hover:scale-110 transition-transform duration-300" />
+                  <span className="font-bold text-slate-700">Cargar Archivo EPUB</span>
+                  <span className="text-xs text-slate-400 mt-1">Usando modo: <strong>{parsingMode === 'pages' ? 'Novela' : 'Rol'}</strong></span>
+                </div>
+              </div>
+            )}
           </div>
           
-          <p className="text-slate-400 text-xs mt-6 font-medium">Tu progreso se guarda en el navegador</p>
+          <p className="text-slate-400 text-xs mt-10 font-medium">Tu progreso se guarda en el navegador</p>
         </div>
       </div>
     );
@@ -414,9 +461,12 @@ const App: React.FC = () => {
             <h1 className="font-bold text-sm text-slate-800 tracking-tight leading-none mb-1">ePub2Twine</h1>
             <div className="flex items-center gap-2">
                 <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-slate-200">{fileName}</span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border uppercase ${parsingMode === 'pages' ? 'bg-blue-50 text-blue-600 border-blue-100' : 'bg-purple-50 text-purple-600 border-purple-100'}`}>
+                  Modo {parsingMode === 'pages' ? 'Novela' : 'Rol'}
+                </span>
                 {lastSaved && (
-                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                        <History size={10} /> Borrador guardado: {lastSaved}
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1 ml-2">
+                        <History size={10} /> {lastSaved}
                     </span>
                 )}
             </div>
