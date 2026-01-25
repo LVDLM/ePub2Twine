@@ -6,6 +6,86 @@ import { EpubContent, TwinePassage, ParsingMode } from '../types';
    UTILIDADES COMUNES
    ================================================================================== */
 
+/**
+ * Limpia XML malformado para que pueda parsearse correctamente
+ */
+function sanitizeXml(xmlStr: string): string {
+  // 1. Escapar & que no son entidades válidas
+  // Busca & que NO están seguidos de (#|lt;|gt;|amp;|quot;|apos;|#x)
+  xmlStr = xmlStr.replace(/&(?!(#\d+|#x[\da-fA-F]+|lt|gt|amp|quot|apos);)/g, '&amp;');
+  
+  // 2. Eliminar caracteres de control inválidos en XML (excepto tab, LF, CR)
+  xmlStr = xmlStr.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  
+  // 3. Corregir atributos sin comillas (ejemplo: id=value -> id="value")
+  xmlStr = xmlStr.replace(/(\s\w+)=([^\s">][^\s>]*)/g, '$1="$2"');
+  
+  return xmlStr;
+}
+
+/**
+ * Parsea el OPF desde HTML (fallback cuando XML falla)
+ */
+async function parseOpfFromHtml(
+  opfHtml: Document, 
+  content: JSZip, 
+  opfDir: string, 
+  mode: ParsingMode
+): Promise<EpubContent> {
+  console.log('Parseando OPF como HTML...');
+  
+  const title = opfHtml.querySelector('title')?.textContent || 
+                opfHtml.querySelector('[name="dc:title"]')?.textContent ||
+                "Libro Juego Interactivo";
+  
+  const author = opfHtml.querySelector('creator')?.textContent || 
+                 opfHtml.querySelector('[name="dc:creator"]')?.textContent ||
+                 "Autor desconocido";
+  
+  // Buscar items del manifest
+  const manifestItems: Record<string, string> = {};
+  opfHtml.querySelectorAll('item').forEach(item => {
+    const id = item.getAttribute("id");
+    const href = item.getAttribute("href");
+    if (id && href) {
+      manifestItems[id] = decodeURIComponent(href);
+    }
+  });
+  
+  // Buscar spine
+  const spineItemsIds = Array.from(opfHtml.querySelectorAll('itemref'))
+    .map(ref => ref.getAttribute("idref"))
+    .filter(id => id !== null) as string[];
+  
+  // Fallback si no hay spine
+  if (spineItemsIds.length === 0) {
+    console.warn("Spine vacío en HTML. Buscando archivos .html/.xhtml directamente...");
+    const allFiles = Object.keys(content.files);
+    const htmlFiles = allFiles.filter(f => 
+      f.match(/\.(html|xhtml|htm)$/i) && 
+      !f.includes('nav.') && 
+      !f.includes('toc.') &&
+      !f.includes('cover.')
+    );
+    
+    // Crear entradas de manifest falsas para estos archivos
+    htmlFiles.forEach((file, idx) => {
+      const id = `fallback_${idx}`;
+      const relativePath = file.startsWith(opfDir) ? file.substring(opfDir.length) : file;
+      manifestItems[id] = relativePath;
+      spineItemsIds.push(id);
+    });
+  }
+  
+  console.log(`HTML Parser: ${Object.keys(manifestItems).length} items, ${spineItemsIds.length} en spine`);
+  
+  if (mode === 'paragraphs') {
+    return parseByParagraphs(content, spineItemsIds, manifestItems, opfDir, title, author);
+  } else {
+    return parseByPages(content, spineItemsIds, manifestItems, opfDir, title, author);
+  }
+}
+
 function getPassageNameFromFilename(filename: string): string {
   const cleanName = filename.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
   
@@ -22,29 +102,44 @@ function getPassageNameFromFilename(filename: string): string {
 
 /**
  * Busca elementos en el árbol XML ignorando namespaces y mayúsculas/minúsculas.
- * Soluciona el problema de "Refs=0 / Manifest=0" en EPUBs con prefijos (opf:item) 
- * o mayúsculas (Item vs item).
+ * VERSIÓN MEJORADA: Ahora también busca con getElementsByTagNameNS
  */
 function findElements(doc: Document | Element, tagName: string): Element[] {
-  // 1. Intento rápido estándar (sensible a mayúsculas en XML puro)
+  const results: Element[] = [];
+  
+  // 1. Intento con getElementsByTagName estándar
   const standard = doc.getElementsByTagName(tagName);
   if (standard.length > 0) return Array.from(standard);
 
-  // 2. Búsqueda manual robusta (ignora prefijos y case)
+  // 2. Intento con namespaces comunes de EPUB
+  const namespaces = [
+    'http://www.idpf.org/2007/opf',
+    'http://openebook.org/namespaces/oeb-package/1.0/',
+    'http://purl.org/dc/elements/1.1/'
+  ];
+  
+  for (const ns of namespaces) {
+    try {
+      const nsElements = doc.getElementsByTagNameNS(ns, tagName);
+      if (nsElements.length > 0) return Array.from(nsElements);
+    } catch (e) {
+      // Ignorar errores de namespace
+    }
+  }
+
+  // 3. Búsqueda manual robusta (ignora prefijos y case)
   const all = doc.getElementsByTagName("*");
-  const results: Element[] = [];
   const target = tagName.toLowerCase();
   
   for (let i = 0; i < all.length; i++) {
     const el = all[i];
-    // localName es el nombre sin prefijo (ej: "item" en "opf:item").
-    // Si no está disponible, usamos nodeName y limpiamos manualmente.
     const local = (el.localName || el.nodeName).split(':').pop() || "";
     
     if (local.toLowerCase() === target) {
       results.push(el);
     }
   }
+  
   return results;
 }
 
@@ -73,7 +168,7 @@ async function safeGetZipText(zip: JSZip, path: string): Promise<string | undefi
   const lowerPath = decodedPath.toLowerCase();
   const foundPath = Object.keys(zip.files).find(f => f.toLowerCase() === lowerPath);
   
-  if (foundPath) return await zip.file(foundPath).async("text");
+  if (foundPath) return await zip.file(foundPath)!.async("text");
   
   return undefined;
 }
@@ -90,7 +185,7 @@ export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubCont
   
   const containerXmlStr = await safeGetZipText(content, "META-INF/container.xml");
   if (containerXmlStr) {
-    const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
+    const containerXml = new DOMParser().parseFromString(containerXmlStr, "application/xml");
     const rootfiles = findElements(containerXml, "rootfile");
     if (rootfiles.length > 0) {
       opfPath = rootfiles[0].getAttribute("full-path") || "";
@@ -106,11 +201,26 @@ export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubCont
   if (!opfPath) throw new Error("No se pudo localizar el archivo OPF (estructura EPUB no estándar).");
 
   // 2. Leer y parsear el OPF
-  const opfStr = await safeGetZipText(content, opfPath);
+  let opfStr = await safeGetZipText(content, opfPath);
   if (!opfStr) throw new Error(`No se pudo leer el archivo OPF en: ${opfPath}`);
 
   const opfDir = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
-  const opfXml = new DOMParser().parseFromString(opfStr, "text/xml");
+  
+  // CRÍTICO: Limpiar XML malformado antes de parsear
+  opfStr = sanitizeXml(opfStr);
+  
+  // IMPORTANTE: Parsear como application/xml, NO como text/xml
+  const opfXml = new DOMParser().parseFromString(opfStr, "application/xml");
+
+  // Debug: Verificar si hay errores de parseo
+  const parseError = opfXml.querySelector('parsererror');
+  if (parseError) {
+    console.error('Error parseando OPF:', parseError.textContent);
+    // Intentar parsear como HTML (más permisivo)
+    console.warn('Intentando parsear OPF como HTML...');
+    const opfHtml = new DOMParser().parseFromString(opfStr, "text/html");
+    return parseOpfFromHtml(opfHtml, content, opfDir, mode);
+  }
 
   const title = getXmlText(opfXml, "title") || "Libro Juego Interactivo";
   const author = getXmlText(opfXml, "creator") || "Autor desconocido";
@@ -118,6 +228,8 @@ export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubCont
   // 3. Mapear Manifiesto (ID -> Path)
   const manifestItems: Record<string, string> = {};
   const items = findElements(opfXml, "item");
+  
+  console.log(`DEBUG: Encontrados ${items.length} items en manifest`);
   
   items.forEach(item => {
     const id = item.getAttribute("id");
@@ -129,6 +241,8 @@ export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubCont
   
   // 4. Obtener orden de lectura (Spine)
   const itemrefs = findElements(opfXml, "itemref");
+  console.log(`DEBUG: Encontrados ${itemrefs.length} itemrefs en spine`);
+  
   let spineItemsIds = itemrefs
     .map(ref => ref.getAttribute("idref"))
     .filter(id => id !== null) as string[];
@@ -145,6 +259,8 @@ export async function parseEpub(file: File, mode: ParsingMode): Promise<EpubCont
       .map(item => item.getAttribute("id"))
       .filter(id => id !== null) as string[];
   }
+
+  console.log(`DEBUG: Procesando ${spineItemsIds.length} archivos del spine`);
 
   // 5. Delegar a la estrategia seleccionada
   if (mode === 'paragraphs') {
@@ -166,7 +282,8 @@ async function parseByPages(
   title: string,
   author: string
 ): Promise<EpubContent> {
-  
+  // Fix: Generate a unique storyId for the content
+  const storyId = Math.random().toString(36).substring(2, 11);
   const passages: TwinePassage[] = [];
   const hrefToPassageName: Record<string, string> = {};
   const foundImages = new Set<string>();
@@ -276,8 +393,7 @@ async function parseByPages(
   }
 
   addIntroPassage(passages);
-  // Calculate a unique and stable ID for the book
-  const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+  // Fix: Return the missing storyId property
   return { storyId, title, author, passages, images: Array.from(foundImages) };
 }
 
@@ -293,7 +409,8 @@ async function parseByParagraphs(
   title: string,
   author: string
 ): Promise<EpubContent> {
-  
+  // Fix: Generate a unique storyId for the content
+  const storyId = Math.random().toString(36).substring(2, 11);
   const passages: TwinePassage[] = [];
   const foundImages = new Set<string>();
   
@@ -331,11 +448,12 @@ async function parseByParagraphs(
   }
 
   // 2. Buscar cabeceras de párrafo (Numeración)
-  // Regex mejorada: Acepta <b>1</b>, <strong>1</strong>, <h2>1</h2>, <h3>1</h3>, etc.
-  // Y verifica que después venga un salto de línea, párrafo nuevo o fin de bloque.
-const headerRegex = /<\s*(?:b|strong|h[1-6])\s*[^>]*>\s*(\d+)\s*<\/\s*(?:b|strong|h[1-6])\s*>/gi;
+  // REGEX MEJORADA: Más permisiva, detecta <b>número</b> en cualquier contexto
+  const headerRegex = /<\s*(?:b|strong|h[1-6])\s*[^>]*>\s*(\d+)\s*<\/\s*(?:b|strong|h[1-6])\s*>/gi;
   
   const matches = [...fullHtmlContent.matchAll(headerRegex)];
+
+  console.log(`DEBUG: Encontrados ${matches.length} números de párrafo`);
 
   if (matches.length === 0) {
     passages.push({
@@ -344,12 +462,16 @@ const headerRegex = /<\s*(?:b|strong|h[1-6])\s*[^>]*>\s*(\d+)\s*<\/\s*(?:b|stron
         content: `
           <h2>No se detectaron pasajes numerados</h2>
           <p>Se procesaron ${filesProcessed} archivos correctamente, pero no se encontraron números de sección claros.</p>
-          <p>Formatos aceptados: <b>1</b>&lt;br&gt;, &lt;h2&gt;1&lt;/h2&gt;, &lt;strong&gt;1&lt;/strong&gt;&lt;p&gt;...</p>
+          <p>Formatos aceptados: <b>1</b>, &lt;h2&gt;1&lt;/h2&gt;, &lt;strong&gt;1&lt;/strong&gt;</p>
+          <details>
+            <summary>Vista previa del contenido (primeros 500 caracteres)</summary>
+            <pre>${fullHtmlContent.substring(0, 500).replace(/</g, '&lt;')}</pre>
+          </details>
         `,
         tags: ["error-parsing"],
         omitted: false
     });
-    const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+    // Fix: Return the missing storyId property
     return { storyId, title, author, passages, images: Array.from(foundImages) };
   }
 
@@ -407,14 +529,21 @@ const headerRegex = /<\s*(?:b|strong|h[1-6])\s*[^>]*>\s*(\d+)\s*<\/\s*(?:b|stron
      }
   }
 
-  // Calculate storyId for stable saving
-  const storyId = btoa(unescape(encodeURIComponent(title + author))).substring(0, 16).replace(/[/+=]/g, '');
+  // Fix: Return the missing storyId property
   return { storyId, title, author, passages, images: Array.from(foundImages) };
 }
 
 function cleanContent(html: string): string {
+  // 1. Eliminar números de página sueltos
   const pageNumberRegex = /(?:<br[^>]*>|^)\s*\d+\s*(?:<br[^>]*>)/gi;
-  return html.replace(pageNumberRegex, '<br/>');
+  html = html.replace(pageNumberRegex, '<br/>');
+  
+  // 2. Unir palabras cortadas con guión (hyphenation)
+  // Detecta: palabra- <espacios/saltos> palabra
+  // Ejemplos: "dis-  pone", "directa-\n  mente", "ár-<br/>boles"
+  html = html.replace(/(\w+)-\s*(?:<br\s*\/?>|\n|\r)\s*(\w+)/gi, '$1$2');
+  
+  return html;
 }
 
 function processLinksInText(html: string): string {
