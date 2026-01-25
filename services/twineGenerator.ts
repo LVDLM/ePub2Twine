@@ -1,4 +1,3 @@
-
 import { EpubContent, AppConfig, ThemeType } from '../types';
 
 const SIDEBAR_STYLES = `
@@ -49,13 +48,18 @@ function escapeForTwine(text: string) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-export function generateTwineHtml(data: EpubContent, config: AppConfig): string {
+export function generateTwineHtml(data: EpubContent, config: AppConfig, startPassageName?: string): string {
   const { title, passages, storyId } = data;
   const { theme, customCss, imageMappings, features } = config;
   
-  // Usamos el storyId estable del libro para que los guardados no se pierdan
   const activePassages = passages.filter(p => !p.omitted);
-  const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
+  
+  // Determinar el punto de inicio (o el solicitado o el primero disponible)
+  let startPid = activePassages.length > 0 ? activePassages[0].id : 0;
+  if (startPassageName) {
+      const target = activePassages.find(p => p.name === startPassageName);
+      if (target) startPid = target.id;
+  }
 
   const passageElements = activePassages.map((p, index) => {
     let content = p.content;
@@ -99,7 +103,7 @@ ${customCss}
   <div id="passage-container"></div>
 </tw-story>
 
-<tw-storydata name="${title}" startnode="${startNode}" ifid="${storyId}" format="Harlowe" format-version="3.3.9" creator="ePub2Twine">
+<tw-storydata name="${title}" startnode="${startPid}" ifid="${storyId}" format="Harlowe" format-version="3.3.9" creator="ePub2Twine">
 ${passageElements}
 </tw-storydata>
 
@@ -158,7 +162,6 @@ const Engine = {
         if (saved) {
             const data = JSON.parse(saved);
             this.history = data.history;
-            // Cargamos el pasaje actual ignorando el historial para no duplicarlo
             this.goTo(data.current, true);
             alert("¡Partida cargada!");
         } else {

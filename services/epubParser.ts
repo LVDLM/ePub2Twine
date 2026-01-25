@@ -90,29 +90,34 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
     }
   }
 
-  // 1. Limpieza de encabezados recurrentes
-  const recurringHeaders = ["La Búsqueda del Grial", "Grail Quest", title, author];
-  recurringHeaders.forEach(header => {
-    if (header && header.length > 4) {
-      const escaped = header.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const headerRegex = new RegExp(`<(i|b|strong|em)>\\s*${escaped}.*?<\\/\\1>\\s*(?:<br\\s*\\/?>|\\n|\\r)*`, 'gi');
-      fullHtml = fullHtml.replace(headerRegex, '');
+  // --- 1. LIMPIEZA DE RUIDO Y ESTRUCTURAS ---
+
+  // Eliminar etiquetas anidadas de anclas que rompen el texto (<a><a>Texto</a></a> -> Texto)
+  fullHtml = fullHtml.replace(/<a[^>]*>\s*(<a[^>]*>.*?<\/a>)\s*<\/a>/gi, '$1');
+  fullHtml = fullHtml.replace(/<a[^>]*>\s*<\/a>/gi, ''); // Anclas vacías
+
+  // Números de página: –9–, -10-, etc.
+  fullHtml = fullHtml.replace(/(?:<br\s*\/?>|\n|\r)\s*(?:<[^>]+>)*\s*[–-]\s*\d+\s*[–-]\s*(?:<\/[^>]+>)*\s*(?=<br\s*\/?>|\n|\r|$)/gi, '');
+
+  // Títulos de serie
+  const noisePatterns = ["La Búsqueda del Grial", "Grail Quest", title, author];
+  noisePatterns.forEach(pattern => {
+    if (pattern && pattern.length > 3) {
+      const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`<(i|b|em|strong|span)[^>]*>\\s*${escaped}.*?<\\/\\1>\\s*(?:<br\\s*\\/?>|\\n|\\r)*`, 'gi');
+      fullHtml = fullHtml.replace(regex, '');
     }
   });
 
-  // 2. Unificación de líneas rotas por maquetación física
-  // Busca: palabra o coma + saltos de línea + espacios/tabs + letra minúscula
-  // Esto une frases como "no <br/><br/> recuperarás"
-  fullHtml = fullHtml.replace(/([a-záéíóúñ0-9,])\s*(?:<br\s*\/?>|\n|\r)+\s*([a-záéíóúñ])/gi, '$1 $2');
-  
-  // 3. Corregir palabras cortadas con guion (ej: "dis- <br/> puesto" -> "dispuesto")
-  fullHtml = fullHtml.replace(/(\w+)-\s*(?:<br\s*\/?>|\n|\r)+\s*(\w+)/gi, '$1$2');
-
-  // Limpieza inicial de saltos de página numéricos y anclas envolventes
-  fullHtml = fullHtml.replace(/<br\s*\/?>\s*–?\s*\d+\s*–?\s*<br\s*\/?>/gi, '<br/>');
+  // Limpieza de anclas IDs para que no interfieran
   fullHtml = fullHtml.replace(/<a\s+id="([^"]*)"[^>]*>\s*<(b|strong|h[1-6])>\s*(\d+)\s*<\/\2>\s*<\/a>/gi, '<$2 id="$1">$3</$2>');
 
-  // 4. Localizar Secciones
+  // --- 2. RECONSTRUCCIÓN DE FLUJO ---
+  fullHtml = fullHtml.replace(/(\w+)-\s*(?:<br\s*\/?>|\n|\r)+\s*(\w+)/gi, '$1$2');
+  fullHtml = fullHtml.replace(/([a-záéíóúñ0-9,])\s*(?:<br\s*\/?>|\n|\r|\s|<[^>]*>\s*<\/[^>]*>)+\s*([a-záéíóúñ])/gi, '$1 $2');
+  fullHtml = fullHtml.replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br/><br/>');
+
+  // --- 3. DETECCIÓN DE SECCIONES ---
   const sectionRegex = /(?:^|[\n\r]|<br\s*\/?>|<p[^>]*>|<div>)\s*<(?:b|strong|h[1-6])(?:\s+id="([^"]*)")?\s*>\s*(\d+)\s*[.:]?\s*<\/(?:b|strong|h[1-6])>/gi;
   const sectionsFound: { index: number, length: number, num: string, id: string | null }[] = [];
   let m;
@@ -128,13 +133,11 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
 
   if (sectionsFound.length === 0) throw new Error("No se detectaron secciones numeradas.");
 
-  // 5. Mapeo Global de IDs -> Sección
   const idToSection: Record<string, string> = {};
   for (let i = 0; i < sectionsFound.length; i++) {
     const current = sectionsFound[i];
     const next = sectionsFound[i + 1];
     const rangeEnd = next ? next.index : fullHtml.length;
-    
     const chunk = fullHtml.substring(Math.max(0, current.index - 50), rangeEnd);
     const idMatches = chunk.matchAll(/id="([^"]+)"/gi);
     for (const idMatch of idMatches) {
@@ -143,7 +146,7 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
     if (current.id) idToSection[current.id] = current.num;
   }
 
-  // 6. Generar Pasajes
+  // --- 4. GENERACIÓN DE PASAJES ---
   const introHtml = fullHtml.substring(0, sectionsFound[0].index);
   if (introHtml.trim().length > 50) {
     passages.push({
@@ -163,11 +166,9 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
     let content = fullHtml.substring(start, end);
     content = processContentLinks(content, idToSection);
     
-    // Limpieza de restos de etiquetas al inicio y espacios sobrantes
     content = content.replace(/^[\s.a-z0-9/<>]*<\/a>/i, ''); 
     content = content.replace(/^(?:<br\s*\/?>|\s|&nbsp;|[.:])+/gi, '');
     
-    // Continuidad Automática
     const hasLinks = content.includes('[[');
     if (!hasLinks && next && (parseInt(next.num) === parseInt(current.num) + 1)) {
        content += `\n\n<p align="center">[[Continúa|${next.num}]]</p>`;
@@ -187,40 +188,55 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
 }
 
 function processContentLinks(html: string, idMap: Record<string, string>): string {
+  // Función mejorada para corregir OCR sin romper frases
   const fixOcrNum = (txt: string) => {
     let clean = txt.replace(/<[^>]*>/g, '').trim();
-    clean = clean.replace(/(\d)[lI]/g, '$11').replace(/[lI](\d)/g, '1$1');
-    if (clean.toLowerCase() === '3l') clean = '31';
-    if (clean.toLowerCase() === '1l') clean = '11';
-    return clean.replace(/\s+/g, '');
+    // Solo corregir si parece ser un número (máximo 4 caracteres tras limpiar)
+    if (clean.length > 0 && clean.length <= 4) {
+        clean = clean.replace(/(\d)[lI]/g, '$11').replace(/[lI](\d)/g, '1$1');
+        clean = clean.replace(/\s+/g, '');
+    }
+    return clean;
   };
 
+  // 1. Convertir anclas <a> con contenido a enlaces de Twine
   let processed = html.replace(/<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (match, href, text) => {
     const anchorId = href.startsWith('#') ? href.substring(1) : href;
     const cleanLabel = fixOcrNum(text);
     
+    // Si es un número puro
     const numMatch = cleanLabel.match(/^\d+$/);
     if (numMatch) return `[[${cleanLabel}|${numMatch[0]}]]`;
     
+    // Si apunta a un ID conocido
     const target = idMap[anchorId];
-    if (target) return `[[${cleanLabel || target}|${target}]]`;
+    if (target) return `[[${text.replace(/<[^>]*>/g, '')}|${target}]]`;
     
-    const anyNum = cleanLabel.match(/\d+/);
-    if (anyNum) return `[[${cleanLabel}|${anyNum[0]}]]`;
-    
-    return cleanLabel; 
+    // Si el texto del enlace contiene un número (ej: "74 y probar...")
+    const labelNum = text.replace(/<[^>]*>/g, '').match(/\d+/);
+    if (labelNum) return `[[${text.replace(/<[^>]*>/g, '')}|${labelNum[0]}]]`;
+
+    return text; // Si no es un enlace a sección, devolvemos el texto limpio
   });
 
+  // 2. Enlaces de texto plano (pasa al 123...)
   const plainLinkRegex = /(?:dir[íi]gete\s+al?\s+|pasa\s+al?\s+|secci[óo]n\s+)(\d+)/gi;
   processed = processed.replace(plainLinkRegex, (match, num) => {
     if (match.includes('[[')) return match;
     return `[[${match}|${num}]]`;
   });
 
-  processed = processed.replace(/<a\s+id="[^"]*"\s*\/?>/gi, ''); 
-  processed = processed.replace(/<a>\s*<\/a>/gi, '');
+  // 3. Separar pies de foto de las imágenes
+  processed = processed.replace(/(\[IMAGE:.*?\]\])([\s\S]*?)(?=<br|<p|<\/div|$)/gi, (match, img, text) => {
+    if (!text.trim()) return match;
+    return `${img}<br/>${text.trim()}`;
+  });
+
+  // 4. LIMPIEZA FINAL DE BASURA HTML
+  processed = processed.replace(/<\/a>/gi, ''); // Borrar etiquetas </a> huérfanas
+  processed = processed.replace(/<a[^>]*>/gi, ''); // Borrar etiquetas <a> de apertura huérfanas
   processed = processed.replace(/<b>\s*<\/b>/gi, '');
-  processed = processed.replace(/<br\s*\/?>\s*<br\s*\/?>\s*<br\s*\/?>/gi, '<br/><br/>');
+  processed = processed.replace(/<i>\s*<\/i>/gi, '');
   
   return processed;
 }

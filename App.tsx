@@ -1,13 +1,12 @@
-
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { 
   FileUp, Download, Loader2, Sparkles, 
   Palette, Image as ImageIcon, Layout, Play, Edit3, 
-  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History, ArrowRight, BookOpen, ScrollText
+  Box, Trash2, Eye, EyeOff, Settings, Save, CheckSquare, Code, ClipboardList, Info, FolderOpen, RefreshCcw, History, ArrowRight, BookOpen, ScrollText, Plus, PlayCircle
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
-import { EpubContent, ProcessingStatus, AppConfig, ThemeType, ParsingMode } from './types';
+import { EpubContent, ProcessingStatus, AppConfig, ThemeType, ParsingMode, TwinePassage } from './types';
 
 const STORAGE_KEY = 'epub2twine_editor_draft_v1';
 
@@ -198,9 +197,9 @@ const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'edit' | 'multimedia' | 'features' | 'theme' | 'css' | 'preview'>('edit');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [foundDraft, setFoundDraft] = useState<any>(null);
+  const [previewStartPassage, setPreviewStartPassage] = useState<string | undefined>(undefined);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   
-  // Nuevo estado para el modo de parseo
   const [parsingMode, setParsingMode] = useState<ParsingMode>('pages');
 
   const [config, setConfig] = useState<AppConfig>({
@@ -248,7 +247,6 @@ const App: React.FC = () => {
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
       setLastSaved(new Date().toLocaleTimeString());
-      console.log("Proyecto guardado automáticamente.");
     }, 2000); 
 
     return () => clearTimeout(timeoutId);
@@ -265,9 +263,7 @@ const App: React.FC = () => {
     setStatus({ step: 'unzipping', message: `Analizando en modo ${parsingMode === 'paragraphs' ? 'Párrafos' : 'Páginas'}...` });
 
     try {
-      // Pasamos el modo seleccionado al parser
       const data = await parseEpub(file, parsingMode);
-      
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
       data.images.forEach(img => initialMappings[img] = `img/${img}`);
@@ -293,10 +289,32 @@ const App: React.FC = () => {
     }
   };
 
+  const insertPassage = (index: number) => {
+    if (!epubData) return;
+    const newPassage: TwinePassage = {
+      id: Date.now(),
+      name: `Nueva Sección ${index + 1}`,
+      content: "Escribe aquí el contenido de esta nueva sección...",
+      tags: [],
+      omitted: false
+    };
+    const newPassages = [...epubData.passages];
+    newPassages.splice(index, 0, newPassage);
+    setEpubData({ ...epubData, passages: newPassages });
+  };
+
+  const deletePassage = (id: number) => {
+    if (!epubData) return;
+    if (confirm("¿Estás seguro de que quieres eliminar este pasaje permanentemente?")) {
+      const newPassages = epubData.passages.filter(p => p.id !== id);
+      setEpubData({ ...epubData, passages: newPassages });
+    }
+  };
+
   const previewHtml = useMemo(() => {
     if (!epubData) return '';
-    return generateTwineHtml(epubData, config);
-  }, [epubData, config]);
+    return generateTwineHtml(epubData, config, previewStartPassage);
+  }, [epubData, config, previewStartPassage]);
 
   const getLinkCount = (content: string) => {
     const links = content.match(/\[\[.*?\]\]/g);
@@ -305,6 +323,25 @@ const App: React.FC = () => {
 
   const handleExport = useCallback(() => {
     if (!epubData) return;
+    
+    // VALIDACIÓN: Comprobar encabezados
+    const invalidPassages = epubData.passages.filter(p => {
+        if (p.omitted) return false;
+        if (p.name === "Introducción" || p.name === "Inicio") return false;
+        // Solo validamos los pasajes que son puramente numéricos
+        if (!/^\d+$/.test(p.name)) return false;
+        
+        const header = `<h2 class="section-header">${p.name}</h2>`;
+        return !p.content.startsWith(header);
+    });
+
+    if (invalidPassages.length > 0) {
+        const list = invalidPassages.slice(0, 5).map(p => p.name).join(', ');
+        if (!confirm(`¡Atención! Hay ${invalidPassages.length} pasajes que parecen no tener el encabezado correcto (ej: ${list}). ¿Deseas exportar de todos modos?`)) {
+            return;
+        }
+    }
+
     const html = generateTwineHtml(epubData, config);
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
@@ -342,6 +379,21 @@ const App: React.FC = () => {
       setConfig(prev => ({ ...prev, customCss: INTERACTIVE_TEMPLATE }));
     }
   };
+
+  const AddSeparator = ({ index }: { index: number }) => (
+    <div className="relative flex justify-center py-2 group">
+      <div className="absolute inset-0 flex items-center" aria-hidden="true">
+        <div className="w-full border-t border-slate-200 group-hover:border-amber-300 transition-colors"></div>
+      </div>
+      <button
+        onClick={() => insertPassage(index)}
+        className="relative flex items-center justify-center w-8 h-8 bg-white border border-slate-200 rounded-full text-slate-400 group-hover:text-amber-600 group-hover:border-amber-400 group-hover:scale-110 transition-all shadow-sm z-10"
+        title="Insertar pasaje aquí"
+      >
+        <Plus size={16} />
+      </button>
+    </div>
+  );
 
   if (status.step === 'idle' || status.step === 'unzipping') {
     return (
@@ -382,7 +434,6 @@ const App: React.FC = () => {
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-6 text-left">
-                {/* Opción 1: Modo Páginas */}
                 <div 
                   className={`bg-white p-6 rounded-3xl border-2 cursor-pointer transition-all hover:shadow-xl relative overflow-hidden group ${parsingMode === 'pages' ? 'border-amber-500 ring-4 ring-amber-500/10' : 'border-slate-200 hover:border-amber-300'}`}
                   onClick={() => setParsingMode('pages')}
@@ -399,13 +450,8 @@ const App: React.FC = () => {
                   <p className="text-slate-500 text-xs mb-4 leading-relaxed">
                      Para libros tipo <em>Elige tu propia aventura</em> donde cada archivo HTML del EPUB es un pasaje o página diferente.
                   </p>
-                  <div className="bg-slate-50 p-2 rounded text-[10px] font-mono text-slate-400 border border-slate-100">
-                     Archivo1.html &rarr; Pasaje 1<br/>
-                     Archivo2.html &rarr; Pasaje 2
-                  </div>
                 </div>
 
-                {/* Opción 2: Modo Párrafos */}
                 <div 
                   className={`bg-white p-6 rounded-3xl border-2 cursor-pointer transition-all hover:shadow-xl relative overflow-hidden group ${parsingMode === 'paragraphs' ? 'border-amber-500 ring-4 ring-amber-500/10' : 'border-slate-200 hover:border-amber-300'}`}
                   onClick={() => setParsingMode('paragraphs')}
@@ -422,15 +468,10 @@ const App: React.FC = () => {
                   <p className="text-slate-500 text-xs mb-4 leading-relaxed">
                      Para libros tipo <em>Fighting Fantasy</em> o <em>D&D</em>. Todo el texto está junto y se divide por números en negrita.
                   </p>
-                  <div className="bg-slate-50 p-2 rounded text-[10px] font-mono text-slate-400 border border-slate-100">
-                     &lt;b&gt;1&lt;/b&gt; ...texto...<br/>
-                     &lt;b&gt;2&lt;/b&gt; ...texto...
-                  </div>
                 </div>
               </div>
             )}
 
-            {/* Zona de Upload */}
             {status.step !== 'unzipping' && (
               <div className="mt-8 relative group">
                 <div className="absolute -inset-1 bg-gradient-to-r from-amber-400 to-orange-400 rounded-2xl blur opacity-25 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
@@ -443,7 +484,6 @@ const App: React.FC = () => {
               </div>
             )}
           </div>
-          
           <p className="text-slate-400 text-xs mt-10 font-medium">Tu progreso se guarda en el navegador</p>
         </div>
       </div>
@@ -494,7 +534,10 @@ const App: React.FC = () => {
           ].map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => {
+                  setActiveTab(tab.id as any);
+                  if (tab.id !== 'preview') setPreviewStartPassage(undefined);
+              }}
               title={tab.label}
               className={`p-2.5 rounded-xl transition-all ${activeTab === tab.id ? 'bg-amber-100 text-amber-600 shadow-sm' : 'text-slate-400 hover:bg-slate-50 hover:text-slate-600'}`}
             >
@@ -506,55 +549,81 @@ const App: React.FC = () => {
         <main className="flex-1 bg-slate-50/50 overflow-hidden flex flex-col">
           {activeTab === 'edit' && (
             <div className="flex-1 overflow-y-auto p-6">
-              <div className="max-w-4xl mx-auto space-y-4">
+              <div className="max-w-4xl mx-auto space-y-2">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-xl font-bold text-slate-800">Editor de Pasajes</h2>
                   <div className="flex items-center gap-2">
-                    <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-1 rounded border border-amber-100 uppercase">Mapeo Automático Activo</span>
+                    <span className="bg-amber-50 text-amber-700 text-[10px] font-bold px-2 py-1 rounded border border-amber-100 uppercase">Edición en Tiempo Real</span>
                   </div>
                 </div>
-                {epubData?.passages.map(p => (
-                  <div key={p.id} className={`bg-white rounded-2xl border border-slate-200 shadow-sm transition-all overflow-hidden ${p.omitted ? 'opacity-60 grayscale-[0.3]' : 'hover:border-amber-200'}`}>
-                    <div className="p-4 flex items-center justify-between bg-white border-b border-slate-50">
-                      <div className="flex items-center gap-3 flex-1 mr-4">
-                        <input 
-                          type="text" 
-                          value={p.name} 
-                          onChange={(e) => {
-                            const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, name: e.target.value } : x);
-                            setEpubData({ ...epubData, passages: newPassages });
-                          }}
-                          className="font-bold text-slate-800 bg-transparent border-b border-transparent focus:border-amber-400 outline-none w-full py-0.5"
-                        />
+                
+                <AddSeparator index={0} />
+
+                {epubData?.passages.map((p, index) => (
+                  <React.Fragment key={p.id}>
+                    <div className={`bg-white rounded-2xl border border-slate-200 shadow-sm transition-all overflow-hidden ${p.omitted ? 'opacity-60 grayscale-[0.3]' : 'hover:border-amber-200'}`}>
+                      <div className="p-4 flex items-center justify-between bg-white border-b border-slate-50">
+                        <div className="flex items-center gap-3 flex-1 mr-4">
+                          <input 
+                            type="text" 
+                            value={p.name} 
+                            onChange={(e) => {
+                              const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, name: e.target.value } : x);
+                              setEpubData({ ...epubData, passages: newPassages });
+                            }}
+                            className="font-bold text-slate-800 bg-transparent border-b border-transparent focus:border-amber-400 outline-none w-full py-0.5"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-3 py-1 rounded-full uppercase tracking-tight">{getLinkCount(p.content)} enlaces</span>
+                          
+                          <button 
+                            onClick={() => {
+                                setPreviewStartPassage(p.name);
+                                setActiveTab('preview');
+                            }} 
+                            className="p-2 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-xl transition-all"
+                            title="Probar desde aquí"
+                          >
+                            <PlayCircle size={18} />
+                          </button>
+
+                          <button 
+                            onClick={() => {
+                              const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, omitted: !p.omitted } : x);
+                              setEpubData({ ...epubData, passages: newPassages });
+                            }} 
+                            className={`p-2 rounded-xl transition-all ${p.omitted ? 'text-amber-600 bg-amber-50' : 'text-slate-400 hover:bg-slate-100'}`}
+                            title={p.omitted ? "Mostrar contenido" : "Ocultar contenido"}
+                          >
+                            {p.omitted ? <EyeOff size={18} /> : <Eye size={18} />}
+                          </button>
+                          
+                          <button 
+                            onClick={() => deletePassage(p.id)} 
+                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                            title="Eliminar pasaje"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-3 py-1 rounded-full uppercase tracking-tight">{getLinkCount(p.content)} enlaces</span>
-                        <button 
-                          onClick={() => {
-                            const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, omitted: !p.omitted } : x);
-                            setEpubData({ ...epubData, passages: newPassages });
-                          }} 
-                          className={`p-2 rounded-xl transition-all ${p.omitted ? 'text-amber-600 bg-amber-50' : 'text-slate-400 hover:bg-slate-100'}`}
-                          title={p.omitted ? "Mostrar contenido" : "Ocultar contenido"}
-                        >
-                          {p.omitted ? <EyeOff size={18} /> : <Eye size={18} />}
-                        </button>
-                      </div>
+                      
+                      {!p.omitted && (
+                        <div className="p-4 bg-white">
+                          <textarea
+                            value={p.content}
+                            onChange={(e) => {
+                              const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, content: e.target.value } : x);
+                              setEpubData({ ...epubData, passages: newPassages });
+                            }}
+                            className="w-full min-h-[160px] p-4 bg-slate-50 border border-slate-100 rounded-xl font-mono text-xs focus:ring-2 focus:ring-amber-500/20 focus:bg-white outline-none resize-y transition-all"
+                          />
+                        </div>
+                      )}
                     </div>
-                    
-                    {!p.omitted && (
-                      <div className="p-4 bg-white">
-                        <textarea
-                          value={p.content}
-                          onChange={(e) => {
-                            const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, content: e.target.value } : x);
-                            setEpubData({ ...epubData, passages: newPassages });
-                          }}
-                          className="w-full min-h-[160px] p-4 bg-slate-50 border border-slate-100 rounded-xl font-mono text-xs focus:ring-2 focus:ring-amber-500/20 focus:bg-white outline-none resize-y transition-all"
-                        />
-                      </div>
-                    )}
-                  </div>
+                    <AddSeparator index={index + 1} />
+                  </React.Fragment>
                 ))}
               </div>
             </div>
