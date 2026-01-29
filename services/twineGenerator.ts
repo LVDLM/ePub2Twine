@@ -1,3 +1,4 @@
+
 import { EpubContent, AppConfig, ThemeType } from '../types';
 
 const SIDEBAR_STYLES = `
@@ -38,12 +39,19 @@ tw-story { padding-top: 48px !important; width: 100% !important; max-width: none
 /* Estilo para las notas interactiva */
 .nota-ref {
     color: #d4a017;
-    font-size: 0.75em;
+    font-size: 0.85em;
     vertical-align: super;
     cursor: pointer;
     text-decoration: underline;
     font-weight: bold;
-    padding: 0 2px;
+    padding: 0 3px;
+    background: rgba(212, 160, 23, 0.1);
+    border-radius: 4px;
+    display: inline-block;
+}
+.nota-ref:hover {
+    background: rgba(212, 160, 23, 0.3);
+    color: #2c1b0e;
 }
 
 /* Modal para mostrar notas */
@@ -55,31 +63,32 @@ tw-story { padding-top: 48px !important; width: 100% !important; max-width: none
     top: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(0,0,0,0.7);
-    backdrop-filter: blur(3px);
+    background-color: rgba(0,0,0,0.8);
+    backdrop-filter: blur(4px);
 }
 
 .modal-contenido {
     background-color: #FFF9E8;
     margin: 15% auto;
-    padding: 30px;
-    border: 2px solid #6d4423;
-    width: 85%;
-    max-width: 500px;
-    border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    padding: 40px;
+    border: 3px solid #6d4423;
+    width: 90%;
+    max-width: 600px;
+    border-radius: 16px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.8);
     position: relative;
     font-family: 'Trirong', serif;
     color: #2c1b0e;
-    line-height: 1.6;
+    line-height: 1.7;
+    font-size: 1.1em;
 }
 
 .cerrar-modal {
     position: absolute;
-    top: 10px;
-    right: 15px;
+    top: 15px;
+    right: 20px;
     color: #6d4423;
-    font-size: 28px;
+    font-size: 32px;
     font-weight: bold;
     cursor: pointer;
     line-height: 1;
@@ -97,7 +106,8 @@ const THEMES: Record<ThemeType, string> = {
 };
 
 function escapeForTwine(text: string) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  // Solo escapamos caracteres básicos de texto, pero permitiremos que nuestras etiquetas inyectadas pasen
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
 export function generateTwineHtml(data: EpubContent, config: AppConfig, startPassageName?: string): string {
@@ -113,22 +123,27 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig, startPas
   }
 
   const passageElements = activePassages.map((p, index) => {
-    let content = p.content;
+    let content = escapeForTwine(p.content);
     
     // Procesar imágenes
     Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
       const marker = `[IMAGE:${internalFilename}]`;
-      content = content.split(marker).join(relativeUrl ? `<img src="${relativeUrl}" alt="${internalFilename}">` : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`);
+      if (content.includes(marker)) {
+          const imgTag = relativeUrl ? `<img src="${relativeUrl}" alt="${internalFilename}">` : `<div class="multimedia-placeholder">📸 Recurso pendiente: ${internalFilename}</div>`;
+          content = content.split(marker).join(imgTag);
+      }
     });
 
-    // Procesar Notas interactiva: {{Nota X}} -> span con onclick
-    content = content.replace(/\{\{Nota\s+(\d+)\}\}/gi, (match, num) => {
+    // Procesar Notas interactiva: {{Nota X}} o {{NotaX}} -> span con onclick
+    // Lo hacemos después del escape para que los < > funcionen como HTML real
+    content = content.replace(/\{\{Nota\s*(\d+)\}\}/gi, (match, num) => {
         return `<span class="nota-ref" onclick="Engine.mostrarNota(${num})">${num}</span>`;
     });
 
     const x = (index % 5) * 240 + 100;
     const y = Math.floor(index / 5) * 240 + 100;
-    return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}" x="${x}" y="${y}">${escapeForTwine(content)}</tw-passagedata>`;
+    // Twine espera el contenido del pasaje "raw" o con HTML
+    return `<tw-passagedata pid="${p.id}" name="${p.name.replace(/"/g, '&quot;')}" tags="${p.tags.join(' ')}" x="${x}" y="${y}">${content}</tw-passagedata>`;
   }).join('\n');
 
   return `<!DOCTYPE html>
@@ -215,8 +230,9 @@ const Engine = {
             this.history.push(name);
         }
 
-        let raw = passage.textContent;
-        raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
+        let raw = passage.innerHTML; // Usamos innerHTML para capturar los tags de notas inyectados
+        
+        // Renderizar enlaces de Twine [[Texto|Pasaje]]
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let [text, target] = inner.includes('|') ? inner.split('|') : [inner, inner];
             const cleanTarget = target.trim().replace(/'/g, "\\\\'");

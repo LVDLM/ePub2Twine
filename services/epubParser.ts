@@ -47,7 +47,6 @@ export async function parseTwineHtml(html: string): Promise<EpubContent> {
     });
   });
 
-  // Intentar recuperar las notas del script
   let footnotes: Record<number, string> = {};
   const scripts = doc.querySelectorAll('script');
   scripts.forEach(s => {
@@ -131,10 +130,10 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
     }
   }
 
-  // Limpieza inicial agresiva
+  // Limpieza inicial
   fullHtml = fullHtml.replace(/<a[^>]*>\s*(<a[^>]*>.*?<\/a>)\s*<\/a>/gi, '$1');
   fullHtml = fullHtml.replace(/<a[^>]*>\s*<\/a>/gi, '');
-  fullHtml = fullHtml.replace(/<b>\s*<\/b>/gi, '').replace(/<i>\s*<\/i>/gi, '').replace(/<strong>\s*<\/strong>/gi, '');
+  fullHtml = fullHtml.replace(/<(b|i|strong|em|span)[^>]*>\s*<\/\1>/gi, ''); 
 
   const noisePatterns = ["La Búsqueda del Grial", "Grail Quest", title, author];
   noisePatterns.forEach(pattern => {
@@ -171,7 +170,7 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
 
   const introHtml = fullHtml.substring(0, sectionsFound[0]?.index || 0);
   if (introHtml.trim().length > 50) {
-    passages.push({ id: 0, name: "Introducción", content: processContentLinks(introHtml, idToSection), tags: ["intro"] });
+    passages.push({ id: 0, name: "Introducción", content: processContentLinks(introHtml, idToSection), tags: ["intro"], omitted: false });
   }
 
   for (let i = 0; i < sectionsFound.length; i++) {
@@ -182,6 +181,7 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
     
     let content = fullHtml.substring(start, end).trim();
     
+    // Detección de notas al pie (párrafos cortos que empiezan por número)
     const noteMatch = content.match(/^(\d+)\s+([\s\S]+)$/);
     if (noteMatch && content.length < 500 && parseInt(noteMatch[1]) < 100) {
         footnotes[parseInt(noteMatch[1])] = noteMatch[2].replace(/<\/?[^>]+(>|$)/g, "");
@@ -190,7 +190,7 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
 
     content = processContentLinks(content, idToSection);
     if (!passages.find(p => p.name === current.num)) {
-      passages.push({ id: parseInt(current.num), name: current.num, content: `<h2 class="section-header">${current.num}</h2>\n` + content.trim(), tags: [] });
+      passages.push({ id: parseInt(current.num), name: current.num, content: `<h2 class="section-header">${current.num}</h2>\n` + content.trim(), tags: [], omitted: false });
     }
   }
 
@@ -198,47 +198,43 @@ async function parseByParagraphs(zip: JSZip, spine: string[], manifest: Record<s
 }
 
 function processContentLinks(html: string, idMap: Record<string, string>): string {
-  // Función interna para limpiar números que vienen con basura o etiquetas
+  // Limpieza previa
+  let processed = html.replace(/<(b|i|strong|em|span)[^>]*>\s*<\/\1>/gi, ''); 
+  processed = processed.replace(/&nbsp;/gi, ' ');
+
   const getCleanNum = (txt: string) => {
     let clean = txt.replace(/<[^>]*>/g, '').trim();
-    // Corregir OCR común (l o I por 1)
     clean = clean.replace(/(\d)[lI]/g, '$11').replace(/[lI](\d)/g, '1$1');
     return clean.match(/^\d+$/) ? clean : null;
   };
 
-  // 1. Procesar primero los ANCLAJES (<a>) de forma prioritaria
-  let processed = html.replace(/<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (match, href, text) => {
+  // 1. Procesar ANCLAJES (<a>)
+  processed = processed.replace(/<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (match, href, text) => {
     const anchorId = href.startsWith('#') ? href.substring(1) : href;
     const cleanNum = getCleanNum(text);
     
     if (cleanNum) return `[[${cleanNum}|${cleanNum}]]`;
-    
     const target = idMap[anchorId];
     if (target) return `[[${text.replace(/<[^>]*>/g, '')}|${target}]]`;
-    
-    return text; // Si no es un número ni tiene ID, dejamos el texto pero luego quitaremos el tag <a>
+    return text; 
   });
 
-  // 2. Procesar TEXTO PLANO con palabras clave y soporte para etiquetas intermedias
-  // Esta regex es muy potente: busca palabra clave + posible basura HTML + número + posible basura HTML
-  const instructionRegex = /(dir[íi]gete|pasa|secci[óo]n|dirijas|ve|número)\s+(?:al?\s+)?(?:a\s+la\s+)?(?:<[^>]+>)*\s*(\d+)\s*(?:<[^>]+>)*/gi;
+  // 2. Procesar TEXTO PLANO con palabras clave
+  const instructionRegex = /(dir[íi]gete|pasa|secci[óo]n|dirijas|ve|n[úu]mero)\s+(?:[^0-9<]|<[^>]+>){0,30}\s*(\d+)/gi;
   processed = processed.replace(instructionRegex, (match, keyword, num) => {
-    // Si ya está dentro de un enlace de Twine, no lo tocamos
     if (match.includes('[[')) return match;
-    
     const label = match.replace(/<[^>]*>/g, '').trim();
     return `[[${label}|${num}]]`;
   });
 
-  // 3. Procesar NOTAS (números aislados del 1 al 50)
-  processed = processed.replace(/([a-záéíóúñ])(\d+)([\s,.:;]|$)/gi, (match, word, num, after) => {
-    if (parseInt(num) < 50) return `${word}{{Nota ${num}}}${after}`;
-    return match;
+  // 3. Procesar NOTAS (números pegados a palabras)
+  // Evitamos convertir años (4 dígitos)
+  processed = processed.replace(/([a-záéíóúñ])(\d{1,2})([\s,.:;]|$)/gi, (match, word, num, after) => {
+    return `${word}{{Nota${num}}}${after}`;
   });
 
-  // 4. LIMPIEZA FINAL: Quitar todas las etiquetas <a> que no se convirtieron
+  // 4. LIMPIEZA FINAL
   processed = processed.replace(/<a[^>]*>/gi, '').replace(/<\/a>/gi, '');
-  // Quitar etiquetas vacías residuales
   processed = processed.replace(/<(b|i|strong|em|span)[^>]*>\s*<\/\1>/gi, '');
   
   return processed;
@@ -255,7 +251,7 @@ async function parseByPages(zip: JSZip, spine: string[], manifest: Record<string
     if (html) {
       const doc = new DOMParser().parseFromString(html, "text/html");
       const name = href.split('/').pop()?.replace(/\..+$/, '').toUpperCase() || `P${i}`;
-      passages.push({ id: i + 1, name, content: doc.body.innerHTML, tags: [] });
+      passages.push({ id: i + 1, name, content: doc.body.innerHTML, tags: [], omitted: false });
     }
   }
   return { storyId, title, author, passages, footnotes: {}, images: Array.from(images) };

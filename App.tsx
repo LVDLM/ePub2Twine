@@ -97,6 +97,19 @@ const App: React.FC = () => {
     }
   };
 
+  const insertPassage = (index: number) => {
+    if (!epubData) return;
+    const newPassages = [...epubData.passages];
+    newPassages.splice(index, 0, {
+        id: Date.now(),
+        name: `Nueva Sección ${newPassages.length + 1}`,
+        content: "Escribe el contenido aquí...",
+        tags: [],
+        omitted: false
+    });
+    setEpubData({ ...epubData, passages: newPassages });
+  };
+
   const handleExport = useCallback(() => {
     if (!epubData) return;
     const html = generateTwineHtml(epubData, config);
@@ -108,6 +121,21 @@ const App: React.FC = () => {
     a.click();
     URL.revokeObjectURL(url);
   }, [epubData, config, fileName]);
+
+  const AddSeparator = ({ index }: { index: number }) => (
+    <div className="relative flex justify-center py-2 group">
+      <div className="absolute inset-0 flex items-center" aria-hidden="true">
+        <div className="w-full border-t border-slate-100 group-hover:border-amber-300 transition-colors"></div>
+      </div>
+      <button
+        onClick={() => insertPassage(index)}
+        className="relative flex items-center justify-center w-8 h-8 bg-white border border-slate-200 rounded-full text-slate-300 group-hover:text-amber-600 group-hover:border-amber-400 group-hover:scale-125 transition-all shadow-sm z-10"
+        title="Insertar pasaje aquí"
+      >
+        <Plus size={16} />
+      </button>
+    </div>
+  );
 
   if (status.step === 'idle' || status.step === 'unzipping') {
     return (
@@ -142,7 +170,6 @@ const App: React.FC = () => {
               <div className="p-6 rounded-3xl bg-slate-100 border-2 border-slate-200 relative group overflow-hidden">
                 <div className="absolute inset-0 bg-white/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center p-4">
                   <input type="file" accept=".html" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
-                  {/* Fixed: Added FolderOpen to lucide-react imports */}
                   <FolderOpen className="text-slate-600 mb-2" size={24} />
                   <span className="text-[10px] font-bold uppercase text-slate-600">Abrir Proyecto HTML</span>
                 </div>
@@ -202,33 +229,32 @@ const App: React.FC = () => {
         <main className="flex-1 bg-slate-50/50 overflow-hidden flex flex-col">
           {activeTab === 'edit' && (
             <div className="flex-1 overflow-y-auto p-6">
-              <div className="max-w-4xl mx-auto space-y-4">
+              <div className="max-w-4xl mx-auto space-y-2">
+                <AddSeparator index={0} />
                 {epubData?.passages.map((p, index) => (
-                  <div key={p.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hover:border-amber-200 transition-colors">
-                    <div className="p-4 flex items-center justify-between border-b border-slate-50 bg-slate-50/30">
-                      <input type="text" value={p.name} onChange={(e) => {
-                        const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, name: e.target.value } : x);
-                        setEpubData({ ...epubData, passages: newPassages });
-                      }} className="font-bold text-slate-800 bg-transparent outline-none flex-1" />
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => {setPreviewStartPassage(p.name); setActiveTab('preview');}} className="p-2 text-slate-400 hover:text-blue-500"><PlayCircle size={18} /></button>
-                        <button onClick={() => {
-                          const newPassages = epubData.passages.filter(x => x.id !== p.id);
-                          setEpubData({...epubData, passages: newPassages});
-                        }} className="p-2 text-slate-400 hover:text-red-500"><Trash2 size={18} /></button>
+                  <React.Fragment key={p.id}>
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hover:border-amber-200 transition-colors">
+                      <div className="p-4 flex items-center justify-between border-b border-slate-50 bg-slate-50/30">
+                        <input type="text" value={p.name} onChange={(e) => {
+                          const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, name: e.target.value } : x);
+                          setEpubData({ ...epubData, passages: newPassages });
+                        }} className="font-bold text-slate-800 bg-transparent outline-none flex-1" />
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => {setPreviewStartPassage(p.name); setActiveTab('preview');}} className="p-2 text-slate-400 hover:text-blue-500"><PlayCircle size={18} /></button>
+                          <button onClick={() => {
+                            const newPassages = epubData.passages.filter(x => x.id !== p.id);
+                            setEpubData({...epubData, passages: newPassages});
+                          }} className="p-2 text-slate-400 hover:text-red-500"><Trash2 size={18} /></button>
+                        </div>
                       </div>
+                      <textarea value={p.content} onChange={(e) => {
+                        const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, content: e.target.value } : x);
+                        setEpubData({ ...epubData, passages: newPassages });
+                      }} className="w-full min-h-[180px] p-5 font-mono text-xs focus:bg-amber-50/10 outline-none resize-y leading-relaxed" />
                     </div>
-                    <textarea value={p.content} onChange={(e) => {
-                      const newPassages = epubData.passages.map(x => x.id === p.id ? { ...x, content: e.target.value } : x);
-                      setEpubData({ ...epubData, passages: newPassages });
-                    }} className="w-full min-h-[180px] p-5 font-mono text-xs focus:bg-amber-50/10 outline-none resize-y leading-relaxed" />
-                  </div>
+                    <AddSeparator index={index + 1} />
+                  </React.Fragment>
                 ))}
-                <button onClick={() => {
-                   const newPassages = [...(epubData?.passages || [])];
-                   newPassages.push({ id: Date.now(), name: "Nuevo Pasaje", content: "Escribe aquí...", tags: [] });
-                   setEpubData({...epubData!, passages: newPassages});
-                }} className="w-full py-4 border-2 border-dashed border-slate-300 rounded-2xl text-slate-400 font-bold hover:bg-white hover:border-amber-300 hover:text-amber-500 transition-all flex items-center justify-center gap-2"><Plus size={20} /> Añadir Pasaje</button>
               </div>
             </div>
           )}
