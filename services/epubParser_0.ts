@@ -393,8 +393,8 @@ async function parseByPages(
   }
 
   addIntroPassage(passages);
-  // Fix: Return the missing storyId property
-  return { storyId, title, author, passages, images: Array.from(foundImages) };
+  // Fix: Return the missing storyId and footnotes property
+  return { storyId, title, author, passages, footnotes: {}, images: Array.from(foundImages) };
 }
 
 /* ==================================================================================
@@ -471,8 +471,8 @@ async function parseByParagraphs(
         tags: ["error-parsing"],
         omitted: false
     });
-    // Fix: Return the missing storyId property
-    return { storyId, title, author, passages, images: Array.from(foundImages) };
+    // Fix: Return the missing storyId and footnotes property
+    return { storyId, title, author, passages, footnotes: {}, images: Array.from(foundImages) };
   }
 
   // 3. Procesar Intro (texto antes del primer número)
@@ -529,8 +529,8 @@ async function parseByParagraphs(
      }
   }
 
-  // Fix: Return the missing storyId property
-  return { storyId, title, author, passages, images: Array.from(foundImages) };
+  // Fix: Return the missing storyId and footnotes property
+  return { storyId, title, author, passages, footnotes: {}, images: Array.from(foundImages) };
 }
 
 function cleanContent(html: string): string {

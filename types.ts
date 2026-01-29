@@ -12,6 +12,7 @@ export interface EpubContent {
   title: string;
   author: string;
   passages: TwinePassage[];
+  footnotes: Record<number, string>;
   images: string[];
 }
 
