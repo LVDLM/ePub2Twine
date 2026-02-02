@@ -3,9 +3,6 @@ import { EpubContent, TwinePassage, ConversionMode } from '../types';
 
 declare const JSZip: any;
 
-/**
- * Función auxiliar para limpiar nombres de archivos en modo páginas
- */
 function getPageNameFromFilename(filename: string): string {
   const cleanName = filename.replace(/\.(xhtml|html|htm)$/i, '').toLowerCase();
   if (cleanName.startsWith('epl')) return cleanName;
@@ -69,7 +66,7 @@ export async function parseEpub(file: File, mode: ConversionMode): Promise<EpubC
     ? await processPagesMode(files) 
     : await processParagraphsMode(files);
 
-  return { title, author, passages, images: Array.from(foundImages) };
+  return { title, author, passages, footnotes: {}, images: Array.from(foundImages) };
 }
 
 async function processPagesMode(files: { filename: string, doc: Document }[]): Promise<TwinePassage[]> {
@@ -85,32 +82,63 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
   files.forEach((f, i) => {
     const doc = f.doc;
     const passageName = hrefToPassageName[f.filename] || `Página ${i + 1}`;
+
+    // Eliminar encabezados que coinciden con el nombre del pasaje para evitar redundancia visual
+    const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
+    headers.forEach(h => {
+      const hText = h.textContent?.trim().toLowerCase();
+      if (hText === passageName.toLowerCase() || hText === f.filename.replace(/\..*$/, '').toLowerCase()) {
+        h.remove();
+      }
+    });
     
-    doc.querySelectorAll('a').forEach(anchor => {
+    // 1. Procesar etiquetas <a> PRIMERO y sustituirlas por marcadores temporales
+    // Esto evita que el walker de texto encuentre "pasa a la página X" dentro de un texto que ya es un enlace.
+    const anchors = Array.from(doc.querySelectorAll('a'));
+    anchors.forEach((anchor) => {
       const rawHref = anchor.getAttribute('href') || '';
       const linkText = anchor.textContent?.trim() || 'Continuar';
       const targetFilename = rawHref.split('#')[0].split('/').pop() || '';
       const targetName = hrefToPassageName[targetFilename];
-      if (targetName) anchor.replaceWith(doc.createTextNode(`[[${linkText}|${targetName}]]`));
+      
+      if (targetName) {
+        const marker = doc.createElement('tw-link-placeholder');
+        marker.setAttribute('data-text', linkText);
+        marker.setAttribute('data-target', targetName);
+        anchor.replaceWith(marker);
+      }
     });
 
+    // 2. Procesar nodos de texto (sólo los que quedan fuera de los marcadores)
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
     let node;
+    const textNodes: Text[] = [];
     while (node = walker.nextNode()) {
-      let text = node.nodeValue || '';
+      textNodes.push(node as Text);
+    }
+    
+    textNodes.forEach(textNode => {
+      const text = textNode.nodeValue || '';
       if (pageRegex.test(text)) {
         const newText = text.replace(pageRegex, (match, verb, num) => {
-          const target = Object.keys(hrefToPassageName).find(k => k.includes(`epl${num}`));
+          const target = Object.keys(hrefToPassageName).find(k => k.toLowerCase().includes(`epl${num}`));
           return target ? `[[${match}|${hrefToPassageName[target]}]]` : match;
         });
-        node.nodeValue = newText;
+        if (newText !== text) textNode.nodeValue = newText;
       }
-    }
+    });
+
+    // 3. Restaurar los marcadores a enlaces reales de Twine
+    doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
+      const t = placeholder.getAttribute('data-text');
+      const target = placeholder.getAttribute('data-target');
+      placeholder.replaceWith(doc.createTextNode(`[[${t}|${target}]]`));
+    });
 
     passages.push({
       id: i + 1,
       name: passageName,
-      content: `<h1 class="oculto">${passageName}</h1>\n` + doc.body.innerHTML,
+      content: doc.body.innerHTML,
       tags: [],
       omitted: false
     });
@@ -119,95 +147,50 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
   return passages;
 }
 
-/**
- * Lógica de Extracción de Secciones Numeradas mejorada
- * Basada en patrón específico: (separador) + <b>numero</b> + <br>
- */
 async function processParagraphsMode(files: { filename: string, doc: Document }[]): Promise<TwinePassage[]> {
   const passages: TwinePassage[] = [];
-
-  // 1. Concatenar todo el HTML de los cuerpos.
   const fullHtml = files.map(f => f.doc.body.innerHTML).join('\n');
-
-  // 2. Patrón de regex para identificar cabeceras de sección.
-  // Busca:
-  // - Un separador previo (Inicio de texto, <br>, fin de párrafo/div)
-  // - Seguido de negrita con número (1 a 4 dígitos)
-  // - Seguido de <br>
   const sectionPattern = /(?:^|<br\s*\/?>|<\/p>|<\/div>)\s*<(?:b|strong)[^>]*>(\d{1,4})<\/(?:b|strong)>\s*<br\s*\/?>/gi;
   
   const matches: { number: string; index: number; fullMatch: string }[] = [];
   let match;
-  
   while ((match = sectionPattern.exec(fullHtml)) !== null) {
-    matches.push({
-      number: match[1],
-      index: match.index,
-      fullMatch: match[0]
-    });
+    matches.push({ number: match[1], index: match.index, fullMatch: match[0] });
   }
 
-  // Identificar IDs válidos para enlazar
   const validIds = new Set(matches.map(m => m.number));
 
-  // Caso: No se encontraron secciones
   if (matches.length === 0) {
      if (fullHtml.trim()) {
-        passages.push({
-          id: 0,
-          name: "Inicio",
-          content: processSectionContent(fullHtml, new Set()),
-          tags: [],
-          omitted: false
-        });
+        passages.push({ id: 0, name: "Inicio", content: processSectionContent(fullHtml, new Set()), tags: [], omitted: false });
      }
      return passages;
   }
 
-  // 3. Extraer Preámbulo (texto antes de la primera sección)
   if (matches[0].index > 0) {
     const preambleHtml = fullHtml.substring(0, matches[0].index);
     if (preambleHtml.trim()) {
-      passages.push({
-        id: 0,
-        name: "Inicio",
-        content: processSectionContent(preambleHtml, validIds),
-        tags: [],
-        omitted: false
-      });
+      passages.push({ id: 0, name: "Inicio", content: processSectionContent(preambleHtml, validIds), tags: [], omitted: false });
     }
   }
 
-  // 4. Extraer Secciones
   for (let i = 0; i < matches.length; i++) {
     const current = matches[i];
     const next = matches[i + 1];
-    
-    // El contenido comienza justo después de la coincidencia completa (que incluye la cabecera)
-    // current.fullMatch = (separador) + <b>NUM</b> + <br>
     const startIndex = current.index + current.fullMatch.length;
     const endIndex = next ? next.index : fullHtml.length;
-    
     let content = fullHtml.substring(startIndex, endIndex);
 
-    // Recuperación de etiquetas de cierre:
-    // Si la SIGUIENTE sección comienza con un cierre (</p>, </div>) que fue capturado por su regex,
-    // ese cierre pertenece estructuralmente al final de la sección ACTUAL.
     if (next) {
         const nextSeparatorMatch = next.fullMatch.match(/^(?:<br\s*\/?>|<\/p>|<\/div>)/i);
-        if (nextSeparatorMatch) {
-            // Añadimos ese fragmento al final de la sección actual para cerrar el bloque
-            content += nextSeparatorMatch[0];
-        }
+        if (nextSeparatorMatch) content += nextSeparatorMatch[0];
     }
     
-    // Procesamos el contenido para generar enlaces y limpiar
     const processedContent = processSectionContent(content, validIds);
-
     passages.push({
       id: parseInt(current.number),
       name: current.number,
-      content: `<h2>${current.number}</h2>\n` + processedContent,
+      content: processedContent,
       tags: [],
       omitted: false
     });
@@ -218,37 +201,62 @@ async function processParagraphsMode(files: { filename: string, doc: Document }[
 
 function processSectionContent(html: string, validIds: Set<string>): string {
   if (!html) return "";
-
-  // Usamos DOMParser para manipular el HTML de forma segura y normalizada
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
 
-  // A. Convertir enlaces <a> existentes
+  // Limpiar encabezados que solo repiten el número de párrafo
+  const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
+  headers.forEach(h => {
+    const txt = h.textContent?.trim();
+    if (txt && /^\d+$/.test(txt)) h.remove();
+  });
+
+  // Manejar <a> con marcadores temporales
   doc.querySelectorAll('a').forEach(anchor => {
     const text = anchor.textContent?.trim();
     if (text && validIds.has(text)) {
-      anchor.replaceWith(doc.createTextNode(`[[${text}]]`));
+      const marker = doc.createElement('tw-link-placeholder');
+      marker.setAttribute('data-text', text);
+      anchor.replaceWith(marker);
     } else {
       anchor.replaceWith(doc.createTextNode(text || ""));
     }
   });
 
-  let processedHtml = doc.body.innerHTML;
-
-  // B. Detectar referencias de texto: "al 20", "sección 5"
+  // Procesar frases de movimiento en nodos de texto
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  let node;
   const movementRegex = /\b(al|a la|el|secci[oó]n|n[uú]mero|pas[ao]s?)\s+(\d+)\b/gi;
-  processedHtml = processedHtml.replace(movementRegex, (match, prefix, num) => {
-    if (validIds.has(num)) return `${prefix} [[${num}]]`;
-    return match;
+
+  const textNodes: Text[] = [];
+  while (node = walker.nextNode()) {
+    textNodes.push(node as Text);
+  }
+
+  textNodes.forEach(textNode => {
+    const text = textNode.nodeValue || '';
+    let newText = text.replace(movementRegex, (match, prefix, num) => {
+      if (validIds.has(num)) {
+        return `${prefix} [[${num}]]`;
+      }
+      return match;
+    });
+    if (newText !== text) textNode.nodeValue = newText;
   });
 
-  // C. Detectar opciones en negrita dentro del texto: "ve al <b>300</b>"
-  // Solo si es una negrita "simple" (sin otros atributos complejos que rompan la regex)
-  // y contiene el número.
-  processedHtml = processedHtml.replace(/<(?:b|strong)[^>]*>\s*(\d+)\s*<\/(?:b|strong)>/gi, (match, num) => {
-    if (validIds.has(num)) return ` [[${num}]]`;
-    return match;
+  // Paso final para <b> que contienen números (estilo libro-juego)
+  doc.querySelectorAll('b, strong').forEach(el => {
+    const text = el.textContent?.trim();
+    if (text && /^\d+$/.test(text) && validIds.has(text)) {
+      el.replaceWith(doc.createTextNode(`[[${text}]]`));
+    }
   });
 
-  return processedHtml;
+  // Restaurar marcadores
+  doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
+    const t = placeholder.getAttribute('data-text');
+    placeholder.replaceWith(doc.createTextNode(`[[${t}]]`));
+  });
+
+  return doc.body.innerHTML;
 }

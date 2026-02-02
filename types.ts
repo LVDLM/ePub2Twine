@@ -14,6 +14,7 @@ export interface EpubContent {
   title: string;
   author: string;
   passages: TwinePassage[];
+  footnotes: Record<number, string>; // ID de nota -> Texto de la nota
   images: string[];
 }
 

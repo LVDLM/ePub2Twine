@@ -35,7 +35,51 @@ tw-sidebar tw-icon { display: none !important; }
 }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
 .menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
-tw-story { padding-top: 48px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
+
+.nota-modal {
+  display: none;
+  position: fixed;
+  z-index: 20000;
+  left: 0; top: 0; width: 100%; height: 100%;
+  background-color: rgba(0,0,0,0.7);
+  backdrop-filter: blur(4px);
+  justify-content: center;
+  align-items: center;
+}
+.nota-content {
+  background-color: #FFF9E8;
+  padding: 30px;
+  border: 2px solid #6d4423;
+  max-width: 500px;
+  width: 80%;
+  border-radius: 12px;
+  position: relative;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  color: #2c1e16;
+  font-family: 'Trirong', serif;
+  text-align: left;
+}
+.nota-close {
+  position: absolute;
+  top: 10px; right: 15px;
+  font-size: 24px;
+  cursor: pointer;
+  font-weight: bold;
+  color: #6d4423;
+}
+.nota-ref {
+  color: #d4a017;
+  font-size: 0.8em;
+  vertical-align: super;
+  cursor: pointer;
+  font-weight: bold;
+  padding: 0 2px;
+}
+
+/* Forzar cursor de mano en todos los elementos interactivos */
+tw-link, .nota-ref, .menu-btn, .nota-close {
+  cursor: pointer !important;
+}
 `;
 
 const THEMES: Record<ThemeType, string> = {
@@ -44,7 +88,7 @@ const THEMES: Record<ThemeType, string> = {
     body { color: #eee; font-family: 'Trirong', 'Georgia', serif; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
     tw-link { color: #5cacee; cursor: pointer; text-decoration: none !important; }
-    tw-link:hover { text-decoration: none !important; }
+    tw-link:hover { text-decoration: underline !important; color: #7cbff2; }
     tw-story { background-color: #000; min-height: 100vh; }
   `,
   parchment: `
@@ -65,7 +109,7 @@ const THEMES: Record<ThemeType, string> = {
     tw-passage { 
       background-color: #FFF9E8 !important; 
       padding: 60px 80px; 
-      max-width: 1000px; /* Aumentado de 900px */
+      max-width: 1000px; 
       width: 90%; 
       margin: 72px auto 40px auto; 
       line-height: 1.7; 
@@ -76,31 +120,24 @@ const THEMES: Record<ThemeType, string> = {
       box-sizing: border-box;
       position: relative;
     }
-    tw-passage::after {
-        content: "";
-        position: absolute;
-        top: 0; left: 0; right: 0; bottom: 0;
-        pointer-events: none;
-        box-shadow: inset 0 0 100px rgba(109, 68, 35, 0.05);
-    }
-    tw-link { color: #6d4423; font-weight: bold; text-decoration: none !important; }
-    tw-link:hover { color: #d4a017; text-decoration: none !important; }
+    tw-link { color: #6d4423; font-weight: bold; text-decoration: none !important; cursor: pointer; }
+    tw-link:hover { color: #d4a017; text-decoration: underline !important; }
   `,
   terminal: `
     html, body { background-color: #0d0d0d !important; height: 100%; }
     body { color: #00ff41; font-family: 'Courier New', monospace; }
     tw-story { background-color: #0d0d0d; min-height: 100vh; }
     tw-passage { padding: 50px; max-width: 900px; }
-    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; text-decoration: none !important; }
-    tw-link:hover { background-color: rgba(0, 255, 65, 0.1); text-decoration: none !important; }
+    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; text-decoration: none !important; cursor: pointer; }
+    tw-link:hover { background-color: rgba(0, 255, 65, 0.2); text-decoration: none !important; }
   `,
   modern: `
     html, body { background-color: #f8fafc !important; height: 100%; }
     body { color: #0f172a; font-family: 'Inter', sans-serif; }
     tw-story { background-color: #f8fafc; min-height: 100vh; }
     tw-passage { padding: 60px; font-size: 1.1rem; max-width: 800px; }
-    tw-link { color: #2563eb; text-decoration: none !important; }
-    tw-link:hover { text-decoration: none !important; }
+    tw-link { color: #2563eb; text-decoration: none !important; cursor: pointer; }
+    tw-link:hover { text-decoration: underline !important; color: #1d4ed8; }
   `,
   custom: ''
 };
@@ -114,14 +151,13 @@ function escapeForTwine(text: string) {
     .replace(/'/g, "&#039;");
 }
 
-export function generateTwineHtml(data: EpubContent, config: AppConfig): string {
-  const { title, passages } = data;
+export function generateTwineHtml(data: EpubContent, config: AppConfig, startPassageName?: string): string {
+  const { title, passages, footnotes } = data;
   const { theme, customCss, imageMappings, features } = config;
   const ifid = crypto.randomUUID();
   const activePassages = passages.filter(p => !p.omitted);
   const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
 
-  // Generar elementos de pasaje con coordenadas de rejilla para el editor
   const passageElements = activePassages.map((p, index) => {
     let content = p.content;
     Object.entries(imageMappings).forEach(([internalFilename, relativeUrl]) => {
@@ -132,7 +168,6 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
       content = content.split(marker).join(replacement);
     });
 
-    // Calcular posición en rejilla (filas de 5 elementos)
     const spacing = 240;
     const x = (index % 5) * spacing + 100;
     const y = Math.floor(index / 5) * spacing + 100;
@@ -146,7 +181,6 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig): string 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="icon" type="image/x-icon" href="../images/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
@@ -155,11 +189,8 @@ html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
 tw-story { display: block; position: relative; box-sizing: border-box; }
 tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
 .multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
-.oculto { display: none !important; }
-
-/* Inyección de Temas y CSS Personalizado */
 ${THEMES[theme] || THEMES.parchment}
-${features.useMenu ? SIDEBAR_STYLES : ''}
+${SIDEBAR_STYLES}
 ${customCss}
 </style>
 </head>
@@ -172,41 +203,53 @@ ${customCss}
       <div class="menu-btn" onclick="Engine.save()" title="Guardar partida">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar partida">📁</div>
       <div class="menu-btn" onclick="location.reload()" title="Reiniciar aventura">🔄</div>
-      <div class="menu-btn" onclick="window.location.href='https://elige.lavozdelosmuertos.es/'" title="Volver a la Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
 </tw-story>
 
-<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" format="Harlowe" format-version="3.3.9" options="" creator="ePub2Twine" creator-version="1.0.0" style="display:none">
+<div id="modal-nota" class="nota-modal" onclick="Engine.closeNote()">
+  <div class="nota-content" onclick="event.stopPropagation()">
+    <span class="nota-close" onclick="Engine.closeNote()">&times;</span>
+    <div id="nota-body"></div>
+  </div>
+</div>
+
+<tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" format="Harlowe" format-version="3.3.9" style="display:none" ${startPassageName ? `data-start-passage="${startPassageName}"` : ''}>
 ${passageElements}
 </tw-storydata>
 
 <script>
 const Engine = {
     history: [],
+    footnotes: ${JSON.stringify(footnotes)},
 
     init() {
         const data = document.querySelector('tw-storydata');
-        const startPid = data.getAttribute('startnode');
-        const startPassage = data.querySelector('tw-passagedata[pid="' + startPid + '"]');
-        if (startPassage) {
-            this.goTo(startPassage.getAttribute('name'));
+        const startPassageOverride = data.getAttribute('data-start-passage');
+        
+        if (startPassageOverride) {
+            this.goTo(startPassageOverride);
+        } else {
+            const startPid = data.getAttribute('startnode');
+            const startPassage = data.querySelector('tw-passagedata[pid="' + startPid + '"]');
+            if (startPassage) this.goTo(startPassage.getAttribute('name'));
         }
     },
 
     toggleMenu() {
         const items = document.getElementById('menu-items');
-        const btn = document.querySelector('.toggle-btn');
-        if (items.style.display === 'none') {
-            items.style.display = 'flex';
-            btn.textContent = '📖';
-            btn.setAttribute('title', 'Cerrar menú');
-        } else {
-            items.style.display = 'none';
-            btn.textContent = '📒';
-            btn.setAttribute('title', 'Abrir menú');
-        }
+        items.style.display = items.style.display === 'none' ? 'flex' : 'none';
+    },
+
+    showNote(id) {
+        const text = this.footnotes[id] || "Nota no encontrada.";
+        document.getElementById('nota-body').innerHTML = text;
+        document.getElementById('modal-nota').style.display = 'flex';
+    },
+
+    closeNote() {
+        document.getElementById('modal-nota').style.display = 'none';
     },
 
     goTo(name) {
@@ -218,56 +261,33 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
 
-        // Formateo básico de Harlowe
-        raw = raw.replace(/''(.*?)''/g, '<strong>$1</strong>');
-        raw = raw.replace(/\\/\\/(.*?)\\/\\//g, '<em>$1</em>');
-        
-        // Procesamiento de enlaces con soporte para |, -> y enlaces directos
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
-            if (inner.indexOf('|') !== -1) {
-                [text, target] = inner.split('|');
-            } else if (inner.indexOf('->') !== -1) {
-                [text, target] = inner.split('->');
-            } else if (inner.indexOf('-&gt;') !== -1) {
-                [text, target] = inner.split('-&gt;');
-            } else {
-                text = inner;
-                target = inner;
-            }
-            const cleanTarget = target.trim().replace(/'/g, "\\\\'");
-            return '<tw-link onclick="Engine.goTo(\\'' + cleanTarget + '\\')">' + text.trim() + '</tw-link>';
+            if (inner.indexOf('|') !== -1) [text, target] = inner.split('|');
+            else if (inner.indexOf('->') !== -1) [text, target] = inner.split('->');
+            else { text = inner; target = inner; }
+            return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\')">' + text.trim() + '</tw-link>';
         });
 
-        if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw)) {
-            raw = raw.replace(/\\n/g, '<br>');
-        }
+        raw = raw.replace(/\\{\\{Nota(\\d+)\\}\\}/gi, (match, id) => {
+            return '<span class="nota-ref" onclick="Engine.showNote(' + id + ')">' + id + '</span>';
+        });
 
         const container = document.getElementById('passage-container');
-        container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
+        container.innerHTML = '<tw-passage>' + raw.replace(/\\n/g, '<br>') + '</tw-passage>';
         window.scrollTo(0,0);
     },
 
     save() {
-        localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({
-            history: this.history,
-            current: this.history[this.history.length - 1]
-        }));
-        alert("Partida guardada correctamente.");
+        localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ current: this.history[this.history.length-1] }));
+        alert("Guardado.");
     },
 
     load() {
-        const saved = localStorage.getItem('epub2twine_save_${ifid}');
-        if (saved) {
-            const data = JSON.parse(saved);
-            this.history = data.history;
-            this.goTo(data.current);
-        } else {
-            alert("No se encontró ninguna partida guardada.");
-        }
+        const saved = JSON.parse(localStorage.getItem('epub2twine_save_${ifid}'));
+        if (saved) this.goTo(saved.current);
     }
 };
-
 window.onload = () => Engine.init();
 </script>
 </body>
