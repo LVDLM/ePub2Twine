@@ -83,7 +83,6 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
     const doc = f.doc;
     const passageName = hrefToPassageName[f.filename] || `Página ${i + 1}`;
 
-    // Eliminar encabezados que coinciden con el nombre del pasaje para evitar redundancia visual
     const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
     headers.forEach(h => {
       const hText = h.textContent?.trim().toLowerCase();
@@ -92,8 +91,6 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       }
     });
     
-    // 1. Procesar etiquetas <a> PRIMERO y sustituirlas por marcadores temporales
-    // Esto evita que el walker de texto encuentre "pasa a la página X" dentro de un texto que ya es un enlace.
     const anchors = Array.from(doc.querySelectorAll('a'));
     anchors.forEach((anchor) => {
       const rawHref = anchor.getAttribute('href') || '';
@@ -109,7 +106,6 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       }
     });
 
-    // 2. Procesar nodos de texto (sólo los que quedan fuera de los marcadores)
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
     let node;
     const textNodes: Text[] = [];
@@ -128,11 +124,20 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       }
     });
 
-    // 3. Restaurar los marcadores a enlaces reales de Twine
     doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
       const t = placeholder.getAttribute('data-text');
       const target = placeholder.getAttribute('data-target');
-      placeholder.replaceWith(doc.createTextNode(`[[${t}|${target}]]`));
+      
+      let suffix = "";
+      const next = placeholder.nextSibling;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        const nextText = next.nodeValue || "";
+        if (nextText.length > 0 && /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/.test(nextText)) {
+          suffix = " ";
+        }
+      }
+      
+      placeholder.replaceWith(doc.createTextNode(`[[${t}|${target}]]${suffix}`));
     });
 
     passages.push({
@@ -204,14 +209,12 @@ function processSectionContent(html: string, validIds: Set<string>): string {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
 
-  // Limpiar encabezados que solo repiten el número de párrafo
   const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
   headers.forEach(h => {
     const txt = h.textContent?.trim();
     if (txt && /^\d+$/.test(txt)) h.remove();
   });
 
-  // Manejar <a> con marcadores temporales
   doc.querySelectorAll('a').forEach(anchor => {
     const text = anchor.textContent?.trim();
     if (text && validIds.has(text)) {
@@ -223,7 +226,6 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     }
   });
 
-  // Procesar frases de movimiento en nodos de texto
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   let node;
   const movementRegex = /\b(al|a la|el|secci[oó]n|n[uú]mero|pas[ao]s?)\s+(\d+)\b/gi;
@@ -244,18 +246,32 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     if (newText !== text) textNode.nodeValue = newText;
   });
 
-  // Paso final para <b> que contienen números (estilo libro-juego)
   doc.querySelectorAll('b, strong').forEach(el => {
     const text = el.textContent?.trim();
     if (text && /^\d+$/.test(text) && validIds.has(text)) {
-      el.replaceWith(doc.createTextNode(`[[${text}]]`));
+      let suffix = "";
+      const next = el.nextSibling;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        const nextText = next.nodeValue || "";
+        if (nextText.length > 0 && /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/.test(nextText)) {
+          suffix = " ";
+        }
+      }
+      el.replaceWith(doc.createTextNode(`[[${text}]]${suffix}`));
     }
   });
 
-  // Restaurar marcadores
   doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
     const t = placeholder.getAttribute('data-text');
-    placeholder.replaceWith(doc.createTextNode(`[[${t}]]`));
+    let suffix = "";
+    const next = placeholder.nextSibling;
+    if (next && next.nodeType === Node.TEXT_NODE) {
+      const nextText = next.nodeValue || "";
+      if (nextText.length > 0 && /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/.test(nextText)) {
+        suffix = " ";
+      }
+    }
+    placeholder.replaceWith(doc.createTextNode(`[[${t}]]${suffix}`));
   });
 
   return doc.body.innerHTML;
