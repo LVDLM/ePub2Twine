@@ -1,24 +1,21 @@
 
+export type ThemeType = 'noir' | 'parchment' | 'terminal' | 'modern' | 'custom';
+export type ConversionMode = 'pages' | 'paragraphs';
+
 export interface TwinePassage {
   id: number;
   name: string;
   content: string;
   tags: string[];
-  omitted?: boolean;
+  omitted: boolean;
 }
 
 export interface EpubContent {
-  storyId: string;
   title: string;
   author: string;
   passages: TwinePassage[];
-  footnotes: Record<number, string>;
   images: string[];
 }
-
-export type ThemeType = 'noir' | 'parchment' | 'terminal' | 'modern' | 'custom';
-
-export type ParsingMode = 'pages' | 'paragraphs';
 
 export interface AppConfig {
   theme: ThemeType;
@@ -31,6 +28,6 @@ export interface AppConfig {
 }
 
 export interface ProcessingStatus {
-  step: 'idle' | 'unzipping' | 'parsing' | 'converting' | 'complete' | 'error';
+  step: 'mode_selection' | 'idle' | 'unzipping' | 'processing' | 'complete' | 'error';
   message: string;
 }
