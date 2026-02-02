@@ -34,7 +34,6 @@ tw-sidebar tw-icon { display: none !important; }
   box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
-.menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
 
 .nota-modal {
   display: none;
@@ -57,14 +56,12 @@ tw-sidebar tw-icon { display: none !important; }
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
   color: #2c1e16;
   font-family: 'Trirong', serif;
-  text-align: left;
 }
 .nota-close {
   position: absolute;
   top: 10px; right: 15px;
   font-size: 24px;
   cursor: pointer;
-  font-weight: bold;
   color: #6d4423;
 }
 .nota-ref {
@@ -73,71 +70,68 @@ tw-sidebar tw-icon { display: none !important; }
   vertical-align: super;
   cursor: pointer;
   font-weight: bold;
-  padding: 0 2px;
 }
 
-/* Forzar cursor de mano en todos los elementos interactivos */
 tw-link, .nota-ref, .menu-btn, .nota-close {
   cursor: pointer !important;
+}
+
+/* Normalización de párrafos e imágenes */
+tw-passage p {
+    margin: 0 0 1.25em 0;
+}
+tw-passage p:last-child {
+    margin-bottom: 0;
+}
+tw-passage img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 1.5em auto;
+    border-radius: 4px;
 }
 `;
 
 const THEMES: Record<ThemeType, string> = {
   noir: `
     html, body { background-color: #000 !important; height: 100%; }
-    body { color: #eee; font-family: 'Trirong', 'Georgia', serif; }
+    body { color: #eee; font-family: 'Trirong', serif; }
     tw-passage { padding: 5% 10%; max-width: 800px; font-size: 1.2rem; line-height: 1.6; }
-    tw-link { color: #5cacee; cursor: pointer; text-decoration: none !important; }
-    tw-link:hover { text-decoration: underline !important; color: #7cbff2; }
-    tw-story { background-color: #000; min-height: 100vh; }
+    tw-link { color: #5cacee; font-weight: bold; }
   `,
   parchment: `
-    html, body { background-color: #2c1b0e !important; height: 100%; margin: 0; padding: 0; }
+    html, body { background-color: #2c1b0e !important; height: 100%; margin: 0; }
     body { color: #2c1e16; font-family: 'Trirong', serif; }
     tw-story { 
       background-color: #2c1b0e; 
-      background-image: 
-        repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0,0,0,0.1) 50px, rgba(0,0,0,0.1) 100px),
-        linear-gradient(to bottom, #3d2b1f, #1a0f0a);
-      background-attachment: fixed;
-      min-height: 100vh; 
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      background-image: linear-gradient(to bottom, #3d2b1f, #1a0f0a);
+      min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
     }
     tw-passage { 
       background-color: #FFF9E8 !important; 
       padding: 60px 80px; 
-      max-width: 1000px; 
+      max-width: 900px; 
       width: 90%; 
-      margin: 72px auto 40px auto; 
-      line-height: 1.7; 
+      margin: 80px auto 40px auto; 
+      line-height: 1.6; 
       border: 1px solid #4a3728 !important;
-      box-shadow: 
-        5px 5px 0px rgba(0,0,0,0.15),
-        0 25px 50px -12px rgba(0, 0, 0, 0.6) !important;
-      box-sizing: border-box;
-      position: relative;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6) !important;
     }
-    tw-link { color: #6d4423; font-weight: bold; text-decoration: none !important; cursor: pointer; }
-    tw-link:hover { color: #d4a017; text-decoration: underline !important; }
+    tw-link { color: #6d4423; font-weight: bold; }
+    tw-link:hover { color: #d4a017; }
   `,
   terminal: `
-    html, body { background-color: #0d0d0d !important; height: 100%; }
+    html, body { background-color: #0d0d0d !important; }
     body { color: #00ff41; font-family: 'Courier New', monospace; }
-    tw-story { background-color: #0d0d0d; min-height: 100vh; }
-    tw-passage { padding: 50px; max-width: 900px; }
-    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 4px 8px; text-decoration: none !important; cursor: pointer; }
-    tw-link:hover { background-color: rgba(0, 255, 65, 0.2); text-decoration: none !important; }
+    tw-passage { padding: 50px; line-height: 1.4; }
+    tw-link { color: #00ff41; border: 1px solid #00ff41; padding: 2px 5px; }
   `,
   modern: `
-    html, body { background-color: #f8fafc !important; height: 100%; }
+    html, body { background-color: #f8fafc !important; }
     body { color: #0f172a; font-family: 'Inter', sans-serif; }
-    tw-story { background-color: #f8fafc; min-height: 100vh; }
-    tw-passage { padding: 60px; font-size: 1.1rem; max-width: 800px; }
-    tw-link { color: #2563eb; text-decoration: none !important; cursor: pointer; }
-    tw-link:hover { text-decoration: underline !important; color: #1d4ed8; }
+    tw-passage { padding: 60px; max-width: 800px; line-height: 1.7; }
+    tw-link { color: #2563eb; }
   `,
   custom: ''
 };
@@ -183,14 +177,14 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig, startPas
 <title>${title}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&display=swap" rel="stylesheet">
 <style>
-html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
-tw-story { display: block; position: relative; box-sizing: border-box; }
-tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
-.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
-${THEMES[theme] || THEMES.parchment}
+html, body { margin: 0; padding: 0; }
+tw-story { display: block; position: relative; }
+tw-passage { display: block !important; box-sizing: border-box; }
+.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; }
 ${SIDEBAR_STYLES}
+${THEMES[theme] || THEMES.parchment}
 ${customCss}
 </style>
 </head>
@@ -198,11 +192,11 @@ ${customCss}
 <tw-story>
   ${features.useMenu ? `
   <tw-sidebar id="main-sidebar">
-    <div class="menu-btn toggle-btn" onclick="Engine.toggleMenu()" title="Abrir menú">📒</div>
-    <div class="menu-items" id="menu-items" style="display: none">
-      <div class="menu-btn" onclick="Engine.save()" title="Guardar partida">💾</div>
-      <div class="menu-btn" onclick="Engine.load()" title="Cargar partida">📁</div>
-      <div class="menu-btn" onclick="location.reload()" title="Reiniciar aventura">🔄</div>
+    <div class="menu-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
+    <div id="menu-items" style="display: none">
+      <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
+      <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
+      <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
     </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
@@ -227,10 +221,8 @@ const Engine = {
     init() {
         const data = document.querySelector('tw-storydata');
         const startPassageOverride = data.getAttribute('data-start-passage');
-        
-        if (startPassageOverride) {
-            this.goTo(startPassageOverride);
-        } else {
+        if (startPassageOverride) this.goTo(startPassageOverride);
+        else {
             const startPid = data.getAttribute('startnode');
             const startPassage = data.querySelector('tw-passagedata[pid="' + startPid + '"]');
             if (startPassage) this.goTo(startPassage.getAttribute('name'));
@@ -261,6 +253,7 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
 
+        // Enlaces de Twine
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
             let text, target;
             if (inner.indexOf('|') !== -1) [text, target] = inner.split('|');
@@ -269,12 +262,14 @@ const Engine = {
             return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\')">' + text.trim() + '</tw-link>';
         });
 
+        // Notas al pie
         raw = raw.replace(/\\{\\{Nota(\\d+)\\}\\}/gi, (match, id) => {
             return '<span class="nota-ref" onclick="Engine.showNote(' + id + ')">' + id + '</span>';
         });
 
         const container = document.getElementById('passage-container');
-        container.innerHTML = '<tw-passage>' + raw.replace(/\\n/g, '<br>') + '</tw-passage>';
+        // IMPORTANTE: Eliminamos .replace(/\\n/g, '<br>') ya que el contenido es HTML (p, div, etc)
+        container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
         window.scrollTo(0,0);
     },
 
