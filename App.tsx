@@ -3,12 +3,12 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { 
   FileUp, Download, Loader2, Sparkles, 
   ImageIcon, Play, Edit3, 
-  Trash2, Eye, EyeOff, Settings, Code, History,
+  Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
-import { EpubContent, ProcessingStatus, AppConfig, ThemeType, ConversionMode, TwinePassage } from './types';
+import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
 const PROJECT_PREFIX = 'epub2twine_proj_';
@@ -49,7 +49,6 @@ const App: React.FC = () => {
   const [bulkPrefix, setBulkPrefix] = useState('img/');
   
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const isInitialized = useRef(false);
 
   const [config, setConfig] = useState<AppConfig>({
     theme: 'parchment',
@@ -81,14 +80,12 @@ const App: React.FC = () => {
     const projectData = { epubData, config, fileName, conversionMode };
     localStorage.setItem(`${PROJECT_PREFIX}${currentProjectId}`, JSON.stringify(projectData));
     
-    // Actualizar metadatos en la lista global
     const updatedProjects = projects.map(p => 
       p.id === currentProjectId 
         ? { ...p, lastModified: new Date().toISOString(), name: fileName } 
         : p
     );
     
-    // Si es un proyecto nuevo no listado, añadirlo
     if (!updatedProjects.find(p => p.id === currentProjectId)) {
       updatedProjects.push({
         id: currentProjectId,
@@ -221,63 +218,96 @@ const App: React.FC = () => {
     URL.revokeObjectURL(url);
   }, [previewHtml, fileName]);
 
-  const selectModeAndProceed = (mode: ConversionMode) => {
-    setConversionMode(mode);
-    setStatus({ step: 'idle', message: '' });
+  const resetToHome = () => {
+    setStatus({ step: 'mode_selection', message: '' });
+    setConversionMode(null);
   };
 
-  if (status.step === 'mode_selection') {
+  if (status.step === 'mode_selection' || status.step === 'unzipping') {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-900">
-        <div className="max-w-5xl w-full">
-           <header className="mb-12 text-center">
+        <div className="max-w-6xl w-full">
+          <header className="mb-12 text-center">
             <div className="inline-flex p-3 bg-amber-100 rounded-2xl mb-4 shadow-sm"><Sparkles className="w-10 h-10 text-amber-600" /></div>
-            <h1 className="text-4xl font-extrabold text-slate-900 mb-2">ePub2Twine</h1>
+            <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight">ePub2Twine</h1>
             <p className="text-slate-500 font-medium italic">Transforma tu ePub en una aventura interactiva</p>
           </header>
 
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="md:col-span-2 space-y-6">
-              <h2 className="text-xl font-bold flex items-center gap-2"><Layout size={20} className="text-amber-600"/> Nuevo Proyecto</h2>
+          <div className="grid md:grid-cols-3 gap-10">
+            <div className="md:col-span-2 space-y-8">
+              <h2 className="text-xl font-bold flex items-center gap-3 text-slate-800">
+                <Layout size={20} className="text-amber-600" /> Nuevo Proyecto
+              </h2>
+              
               <div className="grid sm:grid-cols-2 gap-6">
                 <button 
-                  onClick={() => selectModeAndProceed('pages')} 
-                  className="bg-white p-8 rounded-3xl shadow-xl border-2 border-transparent hover:border-amber-400 transition-all text-left hover:scale-[1.02] active:scale-95 group"
+                  onClick={() => setConversionMode('pages')} 
+                  className={`bg-white p-8 rounded-3xl shadow-xl border-2 transition-all text-left hover:scale-[1.02] active:scale-95 group ${conversionMode === 'pages' ? 'border-amber-400 ring-4 ring-amber-50' : 'border-transparent hover:border-amber-200'}`}
                 >
-                  <BookOpen className="w-7 h-7 text-amber-600 mb-6 group-hover:scale-110 transition-transform" />
-                  <h3 className="text-xl font-bold text-slate-800 mb-2">Modo Páginas</h3>
-                  <p className="text-slate-500 text-sm">Cada sección del ePub se convierte en un pasaje de Twine. Ideal para novelas visuales.</p>
+                  <BookOpen className={`w-8 h-8 mb-6 transition-transform group-hover:scale-110 ${conversionMode === 'pages' ? 'text-amber-600' : 'text-amber-400'}`} />
+                  <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Páginas</h3>
+                  <p className="text-slate-500 text-sm leading-relaxed">Cada sección del ePub se convierte en un pasaje de Twine. Ideal para novelas visuales.</p>
                 </button>
                 <button 
-                  onClick={() => selectModeAndProceed('paragraphs')} 
-                  className="bg-white p-8 rounded-3xl shadow-xl border-2 border-transparent hover:border-indigo-400 transition-all text-left hover:scale-[1.02] active:scale-95 group"
+                  onClick={() => setConversionMode('paragraphs')} 
+                  className={`bg-white p-8 rounded-3xl shadow-xl border-2 transition-all text-left hover:scale-[1.02] active:scale-95 group ${conversionMode === 'paragraphs' ? 'border-indigo-400 ring-4 ring-indigo-50' : 'border-transparent hover:border-indigo-200'}`}
                 >
-                  <Hash className="w-7 h-7 text-indigo-600 mb-6 group-hover:scale-110 transition-transform" />
-                  <h3 className="text-xl font-bold text-slate-800 mb-2">Modo Párrafos</h3>
-                  <p className="text-slate-500 text-sm">Detecta numeración para crear un Libro-Juego clásico tipo "Elige tu propia aventura".</p>
+                  <Hash className={`w-8 h-8 mb-6 transition-transform group-hover:scale-110 ${conversionMode === 'paragraphs' ? 'text-indigo-600' : 'text-indigo-400'}`} />
+                  <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Párrafos</h3>
+                  <p className="text-slate-500 text-sm leading-relaxed">Detecta numeración para crear un Libro-Juego clásico tipo "Elige tu propia aventura".</p>
                 </button>
+              </div>
+
+              {/* SECCIÓN DE CARGA INTEGRADA */}
+              <div className={`transition-all duration-500 transform ${conversionMode ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-95 pointer-events-none h-0'}`}>
+                <div className="bg-white p-6 rounded-3xl shadow-xl border border-slate-200">
+                  {status.step === 'unzipping' ? (
+                    <div className="py-12 flex flex-col items-center">
+                      <Loader2 className="w-12 h-12 text-amber-500 animate-spin mb-4" />
+                      <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando ePub...</p>
+                    </div>
+                  ) : (
+                    <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group text-center">
+                      <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                      <div className="bg-slate-100 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-100 group-hover:text-amber-600 text-slate-400 transition-colors">
+                        <FileUp className="w-8 h-8" />
+                      </div>
+                      <p className="font-bold text-slate-800 text-lg">Seleccionar archivo ePub</p>
+                      <p className="text-slate-400 text-sm mt-2">
+                        Procesando como: <span className="text-amber-600 font-black uppercase tracking-wider">{conversionMode === 'pages' ? 'MODO PÁGINAS' : 'MODO PÁRRAFOS'}</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl shadow-xl border border-slate-200 p-8 flex flex-col h-full">
-              <h2 className="text-xl font-bold mb-6 flex items-center gap-2"><History size={20} className="text-amber-600"/> Recientes</h2>
-              <div className="flex-1 overflow-y-auto space-y-3 pr-2">
+            <div className="bg-white rounded-[2rem] shadow-xl border border-slate-100 p-8 flex flex-col h-full max-h-[600px]">
+              <h2 className="text-xl font-bold mb-8 flex items-center gap-3 text-slate-800">
+                <History size={20} className="text-amber-600" /> Recientes
+              </h2>
+              <div className="flex-1 overflow-y-auto space-y-4 pr-3 custom-scrollbar">
                 {projects.length > 0 ? projects.sort((a,b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()).map(p => (
-                  <div key={p.id} onClick={() => loadProject(p.id)} className="group bg-slate-50 p-4 rounded-2xl border border-slate-100 hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
+                  <div key={p.id} onClick={() => loadProject(p.id)} className="group bg-slate-50 p-5 rounded-2xl border border-transparent hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
                     <div className="overflow-hidden">
-                      <p className="font-bold text-sm text-slate-800 truncate">{p.name}</p>
-                      <p className="text-[10px] text-slate-400 uppercase font-bold mt-1">
-                        {p.mode} • {new Date(p.lastModified).toLocaleDateString()}
-                      </p>
+                      <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-900 transition-colors">{p.name}</p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className={`text-[10px] uppercase font-black px-1.5 py-0.5 rounded ${p.mode === 'pages' ? 'bg-amber-200 text-amber-700' : 'bg-indigo-200 text-indigo-700'}`}>
+                          {p.mode}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase">
+                          {new Date(p.lastModified).toLocaleDateString()}
+                        </span>
+                      </div>
                     </div>
-                    <button onClick={(e) => deleteProject(p.id, e)} className="p-2 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-all">
+                    <button onClick={(e) => deleteProject(p.id, e)} className="p-2 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all">
                       <Trash2 size={16} />
                     </button>
                   </div>
                 )) : (
-                  <div className="text-center py-12">
-                    <History className="w-8 h-8 text-slate-200 mx-auto mb-3" />
-                    <p className="text-slate-400 text-xs">No hay proyectos guardados.</p>
+                  <div className="text-center py-20">
+                    <History className="w-12 h-12 text-slate-100 mx-auto mb-4" />
+                    <p className="text-slate-300 font-medium text-sm">No hay proyectos guardados.</p>
                   </div>
                 )}
               </div>
@@ -288,39 +318,12 @@ const App: React.FC = () => {
     );
   }
 
-  if (status.step === 'idle' || status.step === 'unzipping') {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-900">
-        <div className="max-w-xl w-full text-center">
-          <div className="bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
-            {status.step === 'unzipping' ? (
-              <div className="py-10">
-                <Loader2 className="w-10 h-10 text-amber-500 animate-spin mx-auto mb-4" />
-                <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando ePub...</p>
-              </div>
-            ) : (
-              <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group">
-                <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                <FileUp className="w-12 h-12 text-slate-300 group-hover:text-amber-500 mx-auto mb-4" />
-                <p className="font-bold text-slate-700">Seleccionar archivo ePub</p>
-                <p className="text-slate-400 text-xs mt-2 italic">Procesando como: <span className="text-amber-600 font-bold uppercase">{conversionMode === 'pages' ? 'Modo Páginas' : 'Modo Párrafos'}</span></p>
-              </div>
-            )}
-          </div>
-          <button onClick={() => setStatus({ step: 'mode_selection', message: '' })} className="mt-6 text-slate-400 hover:text-slate-600 text-sm font-medium flex items-center justify-center gap-2">
-            <X size={16} /> Cancelar y volver
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col h-screen overflow-hidden font-sans text-slate-900">
       {/* Modal de Visor de Pasaje Independiente */}
       {previewPassage && (
         <div className="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-5xl h-[90vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+          <div className="bg-white w-full max-w-5xl h-[90vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="bg-amber-100 p-2 rounded-lg text-amber-600"><Play size={18} fill="currentColor" /></div>
@@ -339,7 +342,7 @@ const App: React.FC = () => {
 
       <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-4">
-          <button onClick={() => setStatus({ step: 'mode_selection', message: '' })} className="p-2 hover:bg-slate-50 rounded-xl text-amber-600 transition-all">
+          <button onClick={resetToHome} className="p-2 hover:bg-slate-50 rounded-xl text-amber-600 transition-all">
              <Sparkles className="w-5 h-5" />
           </button>
           <div className="flex flex-col">
@@ -351,7 +354,7 @@ const App: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={handleExport} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition-all">
+          <button onClick={handleExport} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
             <Download className="w-4 h-4" /> Exportar HTML
           </button>
         </div>
@@ -375,7 +378,7 @@ const App: React.FC = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-1">
+            <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-1 custom-scrollbar">
               {filteredPassages.map((p) => (
                 <button 
                   key={p.id} 
@@ -390,10 +393,10 @@ const App: React.FC = () => {
           </div>
         )}
 
-        {/* SIDEBAR VERTICAL REORGANIZADO */}
+        {/* SIDEBAR VERTICAL */}
         <aside className="w-16 bg-white border-r border-slate-200 flex flex-col items-center py-6 gap-5 shrink-0 z-[70]">
           <button 
-            onClick={() => { setStatus({ step: 'mode_selection', message: '' }); setIsSearchVisible(false); }} 
+            onClick={resetToHome} 
             className="p-2.5 rounded-xl transition-all text-slate-400 hover:text-amber-600 hover:bg-slate-50"
             title="Ir al Inicio (Menú Principal)"
           >
@@ -455,7 +458,7 @@ const App: React.FC = () => {
           <div className="mt-auto">
             <button 
               onClick={() => saveProject(true)} 
-              className="p-2.5 rounded-xl text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+              className="p-2.5 rounded-xl text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all active:scale-90"
               title="Guardar Proyecto"
             >
               <Save className="w-6 h-6" />
@@ -471,7 +474,7 @@ const App: React.FC = () => {
                    <h2 className="text-xl font-bold text-slate-800 flex items-center gap-3">
                     <BookOpen className="text-amber-600" /> Pasajes ({epubData?.passages.length})
                   </h2>
-                  <button onClick={() => insertPassage(0)} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 flex items-center gap-2 transition-all shadow-sm">
+                  <button onClick={() => insertPassage(0)} className="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-slate-800 flex items-center gap-2 transition-all shadow-sm active:scale-95">
                     <Plus size={16} /> NUEVO INICIO
                   </button>
                 </div>
@@ -559,7 +562,7 @@ const App: React.FC = () => {
                   <button onClick={() => {
                     const nextId = Math.max(...Object.keys(epubData?.footnotes || {}).map(Number), 0) + 1;
                     setEpubData({ ...epubData!, footnotes: { ...epubData!.footnotes, [nextId]: "" } });
-                  }} className="bg-amber-600 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg">
+                  }} className="bg-amber-600 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg active:scale-95">
                     <Plus size={18} /> Nueva Nota
                   </button>
                 </div>
