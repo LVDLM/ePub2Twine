@@ -143,7 +143,7 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
     passages.push({
       id: i + 1,
       name: passageName,
-      content: doc.body.innerHTML,
+      content: processSectionContent(doc.body.innerHTML, new Set()),
       tags: [],
       omitted: false
     });
@@ -206,8 +206,24 @@ async function processParagraphsMode(files: { filename: string, doc: Document }[
 
 function processSectionContent(html: string, validIds: Set<string>): string {
   if (!html) return "";
+
+  // 1. LIMPIEZA AGRESIVA DE ARTEFACTOS PDF
+  // Eliminamos el texto y los saltos de línea (br) que los rodean para evitar huecos enormes.
+  let cleaned = html
+    // Elimina –3– o -3- y sus saltos de línea circundantes
+    .replace(/(?:<br\s*\/?>\s*)*[–-]\s*\d+\s*[–-](?:\s*<br\s*\/?>)*/g, '')
+    // Elimina el título de pie de página y sus saltos de línea circundantes
+    .replace(/(?:<br\s*\/?>\s*)*La Búsqueda del Grial I – El Castillo de las Sombras(?:\s*<br\s*\/?>)*/gi, '')
+    // Elimina párrafos que contienen (o contenían tras la limpieza) estos artefactos
+    .replace(/<p[^>]*>\s*([–-]\s*\d+\s*[–-]|La Búsqueda del Grial I – El Castillo de las Sombras)\s*<\/p>/gi, '')
+    // Limpieza final de etiquetas que hayan quedado vacías o solo con espacios/br
+    .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/p>/gi, '')
+    .replace(/<i[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/i>/gi, '')
+    // Colapsa múltiples saltos de línea seguidos en uno solo
+    .replace(/(?:<br\s*\/?>\s*){2,}/gi, '<br/>');
+
   const parser = new DOMParser();
-  const doc = parser.parseFromString(html, 'text/html');
+  const doc = parser.parseFromString(cleaned, 'text/html');
 
   const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
   headers.forEach(h => {
@@ -215,6 +231,7 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     if (txt && /^\d+$/.test(txt)) h.remove();
   });
 
+  // Procesar enlaces existentes
   doc.querySelectorAll('a').forEach(anchor => {
     const text = anchor.textContent?.trim();
     if (text && validIds.has(text)) {
@@ -246,6 +263,7 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     if (newText !== text) textNode.nodeValue = newText;
   });
 
+  // Convertir números en negrita a enlaces
   doc.querySelectorAll('b, strong').forEach(el => {
     const text = el.textContent?.trim();
     if (text && /^\d+$/.test(text) && validIds.has(text)) {
@@ -261,6 +279,7 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     }
   });
 
+  // Resolver marcadores de posición de enlaces
   doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
     const t = placeholder.getAttribute('data-text');
     let suffix = "";
