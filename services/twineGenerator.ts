@@ -77,6 +77,10 @@ tw-link, .nota-ref, .menu-btn, .nota-close {
 }
 
 /* Normalización de párrafos e imágenes */
+tw-passage {
+    display: block !important;
+    white-space: pre-wrap; /* Mantiene saltos de línea del editor */
+}
 tw-passage p {
     margin: 0 0 1.25em 0;
 }
@@ -268,8 +272,12 @@ const Engine = {
         });
 
         const container = document.getElementById('passage-container');
-        // IMPORTANTE: Eliminamos .replace(/\\n/g, '<br>') ya que el contenido es HTML (p, div, etc)
-        container.innerHTML = '<tw-passage>' + raw + '</tw-passage>';
+        
+        // Convertir saltos de línea a <br/> para el renderizado final de Twine
+        // Mantenemos las etiquetas HTML de imágenes que insertamos previamente.
+        const processedHtml = raw.replace(/\\n/g, '<br/>');
+
+        container.innerHTML = '<tw-passage>' + processedHtml + '</tw-passage>';
         window.scrollTo(0,0);
     },
 

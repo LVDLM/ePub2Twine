@@ -1,6 +1,7 @@
 
 import { EpubContent, TwinePassage, ConversionMode } from '../types';
 
+// Use the global JSZip instance from the script tag in index.html
 declare const JSZip: any;
 
 function getPageNameFromFilename(filename: string): string {
@@ -12,11 +13,30 @@ function getPageNameFromFilename(filename: string): string {
 }
 
 export async function parseEpub(file: File, mode: ConversionMode): Promise<EpubContent> {
+  if (typeof JSZip === 'undefined') {
+    throw new Error("JSZip library not loaded. Please check your internet connection.");
+  }
+
   const zip = new JSZip();
-  const content = await zip.loadAsync(file);
+  
+  // Reading as ArrayBuffer is more robust than passing the File object directly to loadAsync
+  let arrayBuffer: ArrayBuffer;
+  try {
+    arrayBuffer = await file.arrayBuffer();
+  } catch (e) {
+    throw new Error("Error reading the file as ArrayBuffer.");
+  }
+
+  let content;
+  try {
+    content = await zip.loadAsync(arrayBuffer);
+  } catch (e) {
+    console.error("JSZip error:", e);
+    throw new Error("The file is not a valid EPUB or is corrupted (JSZip: Can't find end of central directory).");
+  }
   
   const containerXmlStr = await content.file("META-INF/container.xml")?.async("text");
-  if (!containerXmlStr) throw new Error("Archivo container.xml no encontrado.");
+  if (!containerXmlStr) throw new Error("Archivo container.xml no encontrado. ¿Es este un ePub válido?");
   
   const containerXml = new DOMParser().parseFromString(containerXmlStr, "text/xml");
   const opfPath = containerXml.querySelector("rootfile")?.getAttribute("full-path");
@@ -207,9 +227,11 @@ async function processParagraphsMode(files: { filename: string, doc: Document }[
 function processSectionContent(html: string, validIds: Set<string>): string {
   if (!html) return "";
 
-  // 1. LIMPIEZA AGRESIVA DE ARTEFACTOS PDF
-  // Eliminamos el texto y los saltos de línea (br) que los rodean para evitar huecos enormes.
+  // 1. LIMPIEZA AGRESIVA DE ARTEFACTOS EPUB/PDF
   let cleaned = html
+    // Corregir palabras partidas: EXPE -<br>RIENCIA -> EXPERIENCIA
+    .replace(/(\w+)\s*-\s*<br\s*\/?>\s*(\w+)/gi, '$1$2')
+    .replace(/(\w+)\s*-\s*\n\s*(\w+)/gi, '$1$2')
     // Elimina –3– o -3- y sus saltos de línea circundantes
     .replace(/(?:<br\s*\/?>\s*)*[–-]\s*\d+\s*[–-](?:\s*<br\s*\/?>)*/g, '')
     // Elimina el título de pie de página y sus saltos de línea circundantes
@@ -224,6 +246,21 @@ function processSectionContent(html: string, validIds: Set<string>): string {
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(cleaned, 'text/html');
+
+  // Convertir <p> y <div> a texto con saltos de línea dobles para el editor
+  // Esto facilita la edición manual y preserva la estructura de párrafos.
+  const blockElements = doc.querySelectorAll('p, div, blockquote');
+  blockElements.forEach(el => {
+    const br = doc.createElement('br');
+    const br2 = doc.createElement('br');
+    el.after(br);
+    el.after(br2);
+    // Movemos el contenido fuera de la etiqueta de bloque
+    while (el.firstChild) {
+      el.before(el.firstChild);
+    }
+    el.remove();
+  });
 
   const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
   headers.forEach(h => {
@@ -293,5 +330,11 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     placeholder.replaceWith(doc.createTextNode(`[[${t}]]${suffix}`));
   });
 
-  return doc.body.innerHTML;
+  // Limpiar el HTML final: convertir <br> a \n para el editor textarea
+  let finalContent = doc.body.innerHTML
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
+
+  return finalContent;
 }
