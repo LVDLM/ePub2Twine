@@ -229,25 +229,31 @@ function processSectionContent(html: string, validIds: Set<string>): string {
 
   // 1. LIMPIEZA INICIAL Y NORMALIZACIÓN DE ARTEFACTOS
   let cleaned = html
-    // Corregir palabras partidas
+    // Corregir palabras partidas (guiones al final de línea)
     .replace(/(\w+)\s*-\s*<br\s*\/?>\s*(\w+)/gi, '$1$2')
     .replace(/(\w+)\s*-\s*\n\s*(\w+)/gi, '$1$2')
     // Elimina artefactos de numeración de página y títulos repetitivos
     .replace(/(?:<br\s*\/?>\s*)*[–-]\s*\d+\s*[–-](?:\s*<br\s*\/?>)*/g, '')
     .replace(/(?:<br\s*\/?>\s*)*La Búsqueda del Grial I – El Castillo de las Sombras(?:\s*<br\s*\/?>)*/gi, '')
     .replace(/<p[^>]*>\s*([–-]\s*\d+\s*[–-]|La Búsqueda del Grial I – El Castillo de las Sombras)\s*<\/p>/gi, '')
-    .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/p>/gi, '')
-    // CAMBIO CRÍTICO: No colapsamos 2 <br> en 1. Colapsamos 3 o más en solo 2 para normalizar exceso de espacio.
-    .replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br/><br/>');
+    .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/p>/gi, '');
+
+  // 2. DETECCIÓN DE SALTOS DE LÍNEA ERRÓNEOS (STITCHING)
+  // Si un salto de línea NO va precedido por puntuación final (. ? ! » ” …) 
+  // y va seguido de una minúscula, lo convertimos en un espacio.
+  // También manejamos saltos múltiples.
+  cleaned = cleaned.replace(/([a-zA-Z0-9áéíóúñÁÉÍÓÚÑ,;])\s*(?:<br\s*\/?>\s*|\n\s*)+\s*([a-zà-ÿñ])/g, '$1 $2');
+
+  // 3. NORMALIZACIÓN DE ESPACIADO
+  // Colapsamos 3 o más saltos en solo 2 para mantener la separación de párrafos limpia.
+  cleaned = cleaned.replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br/><br/>');
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(cleaned, 'text/html');
 
   // Convertir etiquetas de bloque a saltos de línea dobles
-  // Array.from para evitar problemas al modificar el DOM durante la iteración
   const blockElements = Array.from(doc.querySelectorAll('p, div, blockquote'));
   blockElements.forEach(el => {
-    // Solo insertamos saltos si no los hay ya (para evitar \n\n\n\n)
     let next = el.nextSibling;
     let hasTrailingBr = false;
     if (next && (next.nodeName === 'BR' || (next.nodeType === Node.TEXT_NODE && next.nodeValue?.trim() === "" && next.nextSibling?.nodeName === 'BR'))) {
@@ -261,7 +267,6 @@ function processSectionContent(html: string, validIds: Set<string>): string {
       br1.after(br2);
     }
 
-    // Desenvolver el contenido
     while (el.firstChild) {
       el.before(el.firstChild);
     }
@@ -340,7 +345,6 @@ function processSectionContent(html: string, validIds: Set<string>): string {
   let finalContent = doc.body.innerHTML
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/&nbsp;/g, ' ')
-    // Normalizamos saltos múltiples finales a máximo 2
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
