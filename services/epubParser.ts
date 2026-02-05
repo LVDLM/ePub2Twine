@@ -227,35 +227,41 @@ async function processParagraphsMode(files: { filename: string, doc: Document }[
 function processSectionContent(html: string, validIds: Set<string>): string {
   if (!html) return "";
 
-  // 1. LIMPIEZA AGRESIVA DE ARTEFACTOS EPUB/PDF
+  // 1. LIMPIEZA INICIAL Y NORMALIZACIÓN DE ARTEFACTOS
   let cleaned = html
-    // Corregir palabras partidas: EXPE -<br>RIENCIA -> EXPERIENCIA
+    // Corregir palabras partidas
     .replace(/(\w+)\s*-\s*<br\s*\/?>\s*(\w+)/gi, '$1$2')
     .replace(/(\w+)\s*-\s*\n\s*(\w+)/gi, '$1$2')
-    // Elimina –3– o -3- y sus saltos de línea circundantes
+    // Elimina artefactos de numeración de página y títulos repetitivos
     .replace(/(?:<br\s*\/?>\s*)*[–-]\s*\d+\s*[–-](?:\s*<br\s*\/?>)*/g, '')
-    // Elimina el título de pie de página y sus saltos de línea circundantes
     .replace(/(?:<br\s*\/?>\s*)*La Búsqueda del Grial I – El Castillo de las Sombras(?:\s*<br\s*\/?>)*/gi, '')
-    // Elimina párrafos que contienen (o contenían tras la limpieza) estos artefactos
     .replace(/<p[^>]*>\s*([–-]\s*\d+\s*[–-]|La Búsqueda del Grial I – El Castillo de las Sombras)\s*<\/p>/gi, '')
-    // Limpieza final de etiquetas que hayan quedado vacías o solo con espacios/br
     .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/p>/gi, '')
-    .replace(/<i[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/i>/gi, '')
-    // Colapsa múltiples saltos de línea seguidos en uno solo
-    .replace(/(?:<br\s*\/?>\s*){2,}/gi, '<br/>');
+    // CAMBIO CRÍTICO: No colapsamos 2 <br> en 1. Colapsamos 3 o más en solo 2 para normalizar exceso de espacio.
+    .replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br/><br/>');
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(cleaned, 'text/html');
 
-  // Convertir <p> y <div> a texto con saltos de línea dobles para el editor
-  // Esto facilita la edición manual y preserva la estructura de párrafos.
-  const blockElements = doc.querySelectorAll('p, div, blockquote');
+  // Convertir etiquetas de bloque a saltos de línea dobles
+  // Array.from para evitar problemas al modificar el DOM durante la iteración
+  const blockElements = Array.from(doc.querySelectorAll('p, div, blockquote'));
   blockElements.forEach(el => {
-    const br = doc.createElement('br');
-    const br2 = doc.createElement('br');
-    el.after(br);
-    el.after(br2);
-    // Movemos el contenido fuera de la etiqueta de bloque
+    // Solo insertamos saltos si no los hay ya (para evitar \n\n\n\n)
+    let next = el.nextSibling;
+    let hasTrailingBr = false;
+    if (next && (next.nodeName === 'BR' || (next.nodeType === Node.TEXT_NODE && next.nodeValue?.trim() === "" && next.nextSibling?.nodeName === 'BR'))) {
+      hasTrailingBr = true;
+    }
+
+    if (!hasTrailingBr) {
+      const br1 = doc.createElement('br');
+      const br2 = doc.createElement('br');
+      el.after(br1);
+      br1.after(br2);
+    }
+
+    // Desenvolver el contenido
     while (el.firstChild) {
       el.before(el.firstChild);
     }
@@ -334,6 +340,8 @@ function processSectionContent(html: string, validIds: Set<string>): string {
   let finalContent = doc.body.innerHTML
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/&nbsp;/g, ' ')
+    // Normalizamos saltos múltiples finales a máximo 2
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 
   return finalContent;
