@@ -4,10 +4,11 @@ import {
   FileUp, Download, Loader2, Sparkles, 
   ImageIcon, Play, Edit3, 
   Trash2, Eye, EyeOff, Code, History,
-  BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home
+  BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
+import { importTwineHtml } from './services/twineImporter';
 import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
@@ -91,7 +92,7 @@ const App: React.FC = () => {
         id: currentProjectId,
         name: fileName,
         lastModified: new Date().toISOString(),
-        mode: conversionMode!
+        mode: conversionMode || 'pages'
       });
     }
 
@@ -152,6 +153,32 @@ const App: React.FC = () => {
       console.error(error);
       setStatus({ step: 'error', message: 'Error en el archivo.' });
     }
+  };
+
+  const handleHtmlImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setStatus({ step: 'unzipping', message: 'Importando HTML...' });
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const text = e.target?.result as string;
+      try {
+        const { data, config: importedConfig } = await importTwineHtml(text);
+        setEpubData(data);
+        setConfig(importedConfig);
+        setFileName(file.name.replace('.html', ''));
+        setConversionMode('pages'); // Por defecto para importados
+        
+        const newId = crypto.randomUUID();
+        setCurrentProjectId(newId);
+        setStatus({ step: 'complete', message: 'HTML Importado con éxito.' });
+      } catch (err) {
+        console.error(err);
+        setStatus({ step: 'error', message: 'Error al importar el HTML.' });
+      }
+    };
+    reader.readAsText(file);
   };
 
   const applyBulkPrefix = () => {
@@ -264,7 +291,7 @@ const App: React.FC = () => {
                   {status.step === 'unzipping' ? (
                     <div className="py-12 flex flex-col items-center">
                       <Loader2 className="w-12 h-12 text-amber-500 animate-spin mb-4" />
-                      <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">Analizando ePub...</p>
+                      <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">{status.message || 'Analizando...'}</p>
                     </div>
                   ) : (
                     <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group text-center">
@@ -280,6 +307,27 @@ const App: React.FC = () => {
                   )}
                 </div>
               </div>
+
+              {/* BOTÓN DE IMPORTACIÓN DESDE HTML */}
+              {!conversionMode && (
+                <div className="pt-4 border-t border-slate-200">
+                  <div className="relative group overflow-hidden bg-slate-900 rounded-2xl p-6 text-white shadow-xl hover:shadow-2xl transition-all cursor-pointer">
+                    <input type="file" accept=".html" onChange={handleHtmlImport} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="bg-amber-500 p-3 rounded-xl"><FileCode size={24} /></div>
+                        <div>
+                          <h4 className="font-bold">¿Ya tienes un HTML de Twine?</h4>
+                          <p className="text-slate-400 text-xs">Cárgalo para continuar editando donde lo dejaste.</p>
+                        </div>
+                      </div>
+                      <div className="bg-white/10 p-2 rounded-full group-hover:translate-x-1 transition-transform">
+                        <ArrowRight size={20} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="bg-white rounded-[2rem] shadow-xl border border-slate-100 p-8 flex flex-col h-full max-h-[600px]">
