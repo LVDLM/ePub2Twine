@@ -92,9 +92,19 @@ export async function parseEpub(file: File, mode: ConversionMode): Promise<EpubC
 async function processPagesMode(files: { filename: string, doc: Document }[]): Promise<TwinePassage[]> {
   const passages: TwinePassage[] = [];
   const hrefToPassageName: Record<string, string> = {};
+  const validPageNumbers = new Set<string>();
+  const splitMarkerRegex = /<p[^>]*>\s*<span class="font8">(\d+)<\/span>\s*<\/p>/gi;
 
   files.forEach(f => {
     hrefToPassageName[f.filename] = getPageNameFromFilename(f.filename);
+    
+    // Scan for markers to populate validPageNumbers
+    const html = f.doc.body.innerHTML;
+    let match;
+    splitMarkerRegex.lastIndex = 0;
+    while ((match = splitMarkerRegex.exec(html)) !== null) {
+      validPageNumbers.add(match[1]);
+    }
   });
 
   const pageRegex = /(pasa|vuelve|ve|dir[íi]gete)\s+a\s+la\s+p[áa]gina\s+(\d+)/gi;
@@ -137,6 +147,9 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       const text = textNode.nodeValue || '';
       if (pageRegex.test(text)) {
         const newText = text.replace(pageRegex, (match, verb, num) => {
+          if (validPageNumbers.has(num)) {
+            return `[[${match}|${num}]]`;
+          }
           const target = Object.keys(hrefToPassageName).find(k => k.toLowerCase().includes(`epl${num}`));
           return target ? `[[${match}|${hrefToPassageName[target]}]]` : match;
         });
@@ -160,13 +173,52 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       placeholder.replaceWith(doc.createTextNode(`[[${t}|${target}]]${suffix}`));
     });
 
-    passages.push({
-      id: i + 1,
-      name: passageName,
-      content: processSectionContent(doc.body.innerHTML, new Set()),
-      tags: [],
-      omitted: false
-    });
+    const fullHtml = doc.body.innerHTML;
+    const matches: { number: string; index: number; fullMatch: string }[] = [];
+    let match;
+    splitMarkerRegex.lastIndex = 0;
+    while ((match = splitMarkerRegex.exec(fullHtml)) !== null) {
+      matches.push({ number: match[1], index: match.index, fullMatch: match[0] });
+    }
+
+    if (matches.length === 0) {
+      passages.push({
+        id: passages.length + 1,
+        name: passageName,
+        content: processSectionContent(fullHtml, validPageNumbers),
+        tags: [],
+        omitted: false
+      });
+    } else {
+      if (matches[0].index > 0) {
+        const preamble = fullHtml.substring(0, matches[0].index);
+        if (preamble.trim()) {
+          passages.push({
+            id: passages.length + 1,
+            name: passageName,
+            content: processSectionContent(preamble, validPageNumbers),
+            tags: [],
+            omitted: false
+          });
+        }
+      }
+
+      for (let j = 0; j < matches.length; j++) {
+        const current = matches[j];
+        const next = matches[j + 1];
+        const startIndex = current.index + current.fullMatch.length;
+        const endIndex = next ? next.index : fullHtml.length;
+        const content = fullHtml.substring(startIndex, endIndex);
+        
+        passages.push({
+          id: passages.length + 1,
+          name: current.number,
+          content: processSectionContent(content, validPageNumbers),
+          tags: [],
+          omitted: false
+        });
+      }
+    }
   });
 
   return passages;
@@ -175,12 +227,13 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
 async function processParagraphsMode(files: { filename: string, doc: Document }[]): Promise<TwinePassage[]> {
   const passages: TwinePassage[] = [];
   const fullHtml = files.map(f => f.doc.body.innerHTML).join('\n');
-  const sectionPattern = /(?:^|<br\s*\/?>|<\/p>|<\/div>)\s*<(?:b|strong)[^>]*>(\d{1,4})<\/(?:b|strong)>\s*<br\s*\/?>/gi;
+  const sectionPattern = /(?:(?:^|<br\s*\/?>|<\/p>|<\/div>)\s*<(?:b|strong)[^>]*>(\d{1,4})<\/(?:b|strong)>\s*<br\s*\/?>|<p[^>]*>\s*<span class="font8">(\d+)<\/span>\s*<\/p>)/gi;
   
   const matches: { number: string; index: number; fullMatch: string }[] = [];
   let match;
   while ((match = sectionPattern.exec(fullHtml)) !== null) {
-    matches.push({ number: match[1], index: match.index, fullMatch: match[0] });
+    const num = match[1] || match[2];
+    matches.push({ number: num, index: match.index, fullMatch: match[0] });
   }
 
   const validIds = new Set(matches.map(m => m.number));
@@ -236,6 +289,7 @@ function processSectionContent(html: string, validIds: Set<string>): string {
     .replace(/(?:<br\s*\/?>\s*)*[–-]\s*\d+\s*[–-](?:\s*<br\s*\/?>)*/g, '')
     .replace(/(?:<br\s*\/?>\s*)*La Búsqueda del Grial I – El Castillo de las Sombras(?:\s*<br\s*\/?>)*/gi, '')
     .replace(/<p[^>]*>\s*([–-]\s*\d+\s*[–-]|La Búsqueda del Grial I – El Castillo de las Sombras)\s*<\/p>/gi, '')
+    .replace(/<p[^>]*>\s*<span class="font8">\d+<\/span>\s*<\/p>/gi, '')
     .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\s)*<\/p>/gi, '');
 
   // 2. DETECCIÓN DE SALTOS DE LÍNEA ERRÓNEOS (STITCHING)
