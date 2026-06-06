@@ -141,6 +141,22 @@ const App: React.FC = () => {
 
     try {
       const data = await parseEpub(file, conversionMode);
+      
+      const characteristicsPassage: TwinePassage = {
+        id: 1,
+        name: "Características",
+        content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 abre el menú superior.</li>\n<li>💾 guarda o 📁 carga tu progreso actual.</li>\n<li>🔄 reinicia la historia.</li>\n<li>📖 cierra el menú de opciones.</li>\n<li>📚 te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|Info]]</p>`,
+        tags: [],
+        omitted: false
+      };
+
+      const shiftedPassages = data.passages.map(p => ({
+        ...p,
+        id: p.id + 1
+      }));
+
+      data.passages = [characteristicsPassage, ...shiftedPassages];
+
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
       data.images.forEach(img => initialMappings[img] = `img/${img}`);
