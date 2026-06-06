@@ -34,6 +34,7 @@ tw-sidebar tw-icon { display: none !important; }
   box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
+.menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
 
 .nota-modal {
   display: none;
@@ -94,6 +95,8 @@ tw-passage img {
     margin: 1.5em auto;
     border-radius: 4px;
 }
+tw-story { padding-top: 48px !important; width: 100% !important; max-width: none !important; margin: 0 !important; min-height: 100vh; }
+.oculto { display: none !important; }
 `;
 
 const THEMES: Record<ThemeType, string> = {
@@ -104,26 +107,161 @@ const THEMES: Record<ThemeType, string> = {
     tw-link { color: #5cacee; font-weight: bold; }
   `,
   parchment: `
-    html, body { background-color: #2c1b0e !important; height: 100%; margin: 0; }
-    body { color: #2c1e16; font-family: 'Trirong', serif; }
-    tw-story { 
-      background-color: #2c1b0e; 
-      background-image: linear-gradient(to bottom, #3d2b1f, #1a0f0a);
-      min-height: 100vh;
-      display: flex; flex-direction: column; align-items: center;
+    /* ========== FUENTES Y VARIABLES ========== */
+    @font-face {
+        font-family: "Dalelands";
+        src: url("https://elige.lavozdelosmuertos.es/fonts/DalelandsUncialBold-82zA.ttf") format("truetype");
     }
-    tw-passage { 
-      background-color: #FFF9E8 !important; 
-      padding: 60px 80px; 
-      max-width: 900px; 
-      width: 90%; 
-      margin: 80px auto 40px auto; 
-      line-height: 1.6; 
-      border: 1px solid #4a3728 !important;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6) !important;
+
+    :root {
+        --primary-color: #6d4423;
+        --accent-color: #c9a66b;
+        --text-color: #332211;
+        --paper-bg: #FFF9E8;
+        --wood-bg: #2c1b0e;
     }
-    tw-link { color: #6d4423; font-weight: bold; }
-    tw-link:hover { color: #d4a017; }
+
+    html, body { 
+        background-color: var(--wood-bg) !important; 
+        height: 100%; 
+        margin: 0; 
+        padding: 0; 
+        min-height: 100%; 
+        width: 100%; 
+    }
+
+    body { 
+        color: var(--text-color); 
+        font-family: 'Trirong', serif; 
+    }
+
+    /* ========== ENCABEZADOS ========== */
+    h2 {
+        font-family: 'Trirong', serif;
+        color: var(--primary-color);
+        border-bottom: 1px solid rgba(109, 68, 35, 0.2);
+        padding-bottom: 10px;
+        margin-bottom: 20px;
+    }
+
+    /* ========== ESTRUCTURA PRINCIPAL (Mesa de madera) ========== */
+    tw-story {
+        background-color: var(--wood-bg);
+        background-image: 
+            repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(0,0,0,0.15) 50px, rgba(0,0,0,0.15) 100px),
+            linear-gradient(to bottom, #3d2b1f, #1a0f0a);
+        background-attachment: fixed;
+        color: #000000;
+        font-family: 'Trirong', serif;
+        font-size: 1.5em;
+        line-height: 1.5em;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 48px !important; 
+        width: 100% !important; 
+        max-width: none !important; 
+        margin: 0 !important;
+    }
+
+    /* ========== CONTENIDO / PASSAGE (El Papel) ========== */
+    tw-passage {
+        margin: 72px auto 60px auto !important; 
+        padding: 60px 80px !important;
+        background-color: var(--paper-bg) !important;
+        border: 1px solid #4a3728 !important;
+        box-shadow: 
+            5px 5px 0px rgba(0,0,0,0.1),
+            0 20px 40px rgba(0,0,0,0.5) !important;
+        max-width: 1000px;
+        width: 90%; 
+        text-align: justify;
+        text-justify: inter-word;
+        position: relative;
+        box-sizing: border-box;
+    }
+
+    /* Efecto de línea decorativa opcional arriba */
+    tw-passage::before {
+        content: '';
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        right: 20px;
+        height: 1px;
+        background: rgba(109, 68, 35, 0.1);
+    }
+
+    tw-passage::after {
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        pointer-events: none;
+        box-shadow: inset 0 0 100px rgba(109, 68, 35, 0.05);
+    }
+
+    /* ========== ENLACES GENERALES ========== */
+    tw-link {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        background-color: transparent;
+        color: var(--primary-color);
+        border: none;
+        text-decoration: none !important; 
+        cursor: pointer;
+        font-weight: bold;
+        transition: color 0.2s ease-in-out;
+    }
+
+    tw-link:hover {
+        color: #d4a017;
+        background-color: transparent;
+        text-decoration: none !important; 
+    }
+
+    /* ========== HOOKS (Opciones de navegación) ========== */
+    tw-hook {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        gap: 15px;
+        margin: 30px 0 15px 0;
+        padding: 15px 0;
+        border-top: 1px double rgba(109, 68, 35, 0.2);
+    }
+
+    tw-link span {
+        font-size: 1.2em;
+    }
+
+    /* ========== IMÁGENES ========== */
+    img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin: 20px auto;
+        border: 4px solid white;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+
+    /* ========== RESPONSIVE ========== */
+    @media screen and (max-width: 768px) {
+        tw-passage {
+            margin: 60px 15px 30px 15px !important;
+            padding: 40px 25px !important;
+            width: calc(100% - 30px);
+            font-size: 0.9em;
+        }
+        
+        tw-sidebar {
+            padding: 5px;
+        }
+    }
   `,
   terminal: `
     html, body { background-color: #0d0d0d !important; }
@@ -184,10 +322,11 @@ export function generateTwineHtml(data: EpubContent, config: AppConfig, startPas
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Trirong:wght@400;700&display=swap" rel="stylesheet">
 <style>
-html, body { margin: 0; padding: 0; }
-tw-story { display: block; position: relative; }
-tw-passage { display: block !important; box-sizing: border-box; }
-.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; }
+html, body { margin: 0; padding: 0; min-height: 100%; width: 100%; }
+tw-story { display: block; position: relative; box-sizing: border-box; }
+tw-passage { display: block !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box; }
+.multimedia-placeholder { border: 2px dashed #ccc; padding: 20px; text-align: center; color: #999; margin: 10px 0; border-radius: 8px; font-size: 0.9em; }
+.oculto { display: none !important; }
 ${SIDEBAR_STYLES}
 ${THEMES[theme] || THEMES.parchment}
 ${customCss}
