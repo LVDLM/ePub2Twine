@@ -89,30 +89,59 @@ export async function parseEpub(file: File, mode: ConversionMode): Promise<EpubC
   return { title, author, passages, footnotes: {}, images: Array.from(foundImages) };
 }
 
+function isParagraphNumber(el: Element): string | null {
+  const text = el.textContent?.trim() || "";
+  const match = text.match(/^(\d+)$/);
+  if (!match) return null;
+  const num = match[1];
+
+  // Headings h1-h6
+  const isHeading = /^(H1|H2|H3|H4|H5|H6)$/i.test(el.nodeName);
+  // Bold tags anywhere inside or the element itself is bold
+  const hasBoldTag = el.querySelector('b, strong') !== null || /^(B|STRONG)$/i.test(el.nodeName);
+  // Font classes like class="font2", or class containing "font"
+  const hasFontClass = el.className?.includes('font') || el.querySelector('[class*="font"]') !== null;
+  // Style strings for weight or size
+  const styleStr = el.getAttribute('style') || "";
+  const isBoldStyle = styleStr.toLowerCase().includes('bold') || styleStr.toLowerCase().includes('font-weight');
+  const isLargeStyle = styleStr.toLowerCase().includes('font-size') || styleStr.toLowerCase().includes('large');
+
+  if (isHeading || hasBoldTag || hasFontClass || isBoldStyle || isLargeStyle) {
+    return num;
+  }
+  return null;
+}
+
 async function processPagesMode(files: { filename: string, doc: Document }[]): Promise<TwinePassage[]> {
   const passages: TwinePassage[] = [];
   const hrefToPassageName: Record<string, string> = {};
   const validPageNumbers = new Set<string>();
-  const splitMarkerRegex = /<p[^>]*>\s*<span class="font8">(\d+)<\/span>\s*<\/p>/gi;
+  const pageNumberToPassageName: Record<string, string> = {};
 
-  files.forEach(f => {
-    hrefToPassageName[f.filename] = getPageNameFromFilename(f.filename);
-    
-    // Scan for markers to populate validPageNumbers
-    const html = f.doc.body.innerHTML;
-    let match;
-    splitMarkerRegex.lastIndex = 0;
-    while ((match = splitMarkerRegex.exec(html)) !== null) {
-      validPageNumbers.add(match[1]);
-    }
+  // First pass: Build page mappings and find paragraph numbers in all files
+  files.forEach((f, i) => {
+    const filePassageName = getPageNameFromFilename(f.filename) || `Página ${i + 1}`;
+    hrefToPassageName[f.filename] = filePassageName;
+
+    // We scan the document body elements for paragraph numbers
+    const childNodes = Array.from(f.doc.body.children);
+    childNodes.forEach(child => {
+      const num = isParagraphNumber(child);
+      if (num) {
+        validPageNumbers.add(num);
+        pageNumberToPassageName[num] = num; // Split segments are named after their number
+      }
+    });
   });
 
   const pageRegex = /(pasa|vuelve|ve|dir[íi]gete)\s+a\s+la\s+p[áa]gina\s+(\d+)/gi;
 
+  // Second pass: Process each file
   files.forEach((f, i) => {
     const doc = f.doc;
     const passageName = hrefToPassageName[f.filename] || `Página ${i + 1}`;
 
+    // 1. Remove elements like headers that match passageName or have digits only
     const headers = doc.querySelectorAll('h1, h2, h3, h4, h5, h6');
     headers.forEach(h => {
       const hText = h.textContent?.trim().toLowerCase();
@@ -120,15 +149,29 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
         h.remove();
       }
     });
-    
+
+    // 2. Process anchors
     const anchors = Array.from(doc.querySelectorAll('a'));
     anchors.forEach((anchor) => {
       const rawHref = anchor.getAttribute('href') || '';
       const linkText = anchor.textContent?.trim() || 'Continuar';
       const targetFilename = rawHref.split('#')[0].split('/').pop() || '';
-      const targetName = hrefToPassageName[targetFilename];
-      
+      let targetName = hrefToPassageName[targetFilename];
+
       if (targetName) {
+        // Prioritize linking to a specific page if the link text mentions page numbers
+        const textMatch = linkText.match(pageRegex);
+        if (textMatch) {
+          pageRegex.lastIndex = 0;
+          const regMatch = pageRegex.exec(linkText);
+          if (regMatch) {
+            const num = regMatch[2];
+            if (pageNumberToPassageName[num]) {
+              targetName = pageNumberToPassageName[num];
+            }
+          }
+        }
+
         const marker = doc.createElement('tw-link-placeholder');
         marker.setAttribute('data-text', linkText);
         marker.setAttribute('data-target', targetName);
@@ -136,6 +179,7 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       }
     });
 
+    // 3. Process page links in text nodes
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
     let node;
     const textNodes: Text[] = [];
@@ -147,8 +191,8 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       const text = textNode.nodeValue || '';
       if (pageRegex.test(text)) {
         const newText = text.replace(pageRegex, (match, verb, num) => {
-          if (validPageNumbers.has(num)) {
-            return `[[${match}|${num}]]`;
+          if (pageNumberToPassageName[num]) {
+            return `[[${match}|${pageNumberToPassageName[num]}]]`;
           }
           const target = Object.keys(hrefToPassageName).find(k => k.toLowerCase().includes(`epl${num}`));
           return target ? `[[${match}|${hrefToPassageName[target]}]]` : match;
@@ -157,6 +201,7 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       }
     });
 
+    // 4. Resolve placeholders
     doc.querySelectorAll('tw-link-placeholder').forEach(placeholder => {
       const t = placeholder.getAttribute('data-text');
       const target = placeholder.getAttribute('data-target');
@@ -173,52 +218,46 @@ async function processPagesMode(files: { filename: string, doc: Document }[]): P
       placeholder.replaceWith(doc.createTextNode(`[[${t}|${target}]]${suffix}`));
     });
 
-    const fullHtml = doc.body.innerHTML;
-    const matches: { number: string; index: number; fullMatch: string }[] = [];
-    let match;
-    splitMarkerRegex.lastIndex = 0;
-    while ((match = splitMarkerRegex.exec(fullHtml)) !== null) {
-      matches.push({ number: match[1], index: match.index, fullMatch: match[0] });
+    // 5. Partition the body children into sections based on detected paragraph numbers!
+    const childNodes = Array.from(doc.body.children);
+    const sections: { name: string; elements: Element[] }[] = [];
+    let currentSectionElements: Element[] = [];
+    let currentSectionName = passageName;
+
+    childNodes.forEach(child => {
+      const num = isParagraphNumber(child);
+      if (num) {
+        // Start a new section segment
+        if (currentSectionElements.length > 0 || currentSectionName !== passageName) {
+          sections.push({ name: currentSectionName, elements: [...currentSectionElements] });
+        }
+        currentSectionName = num;
+        currentSectionElements = [];
+      } else {
+        currentSectionElements.push(child);
+      }
+    });
+
+    if (currentSectionElements.length > 0 || sections.length === 0) {
+      sections.push({ name: currentSectionName, elements: [...currentSectionElements] });
     }
 
-    if (matches.length === 0) {
+    // Push all split segments as separate passages
+    sections.forEach(sec => {
+      // Create a temporary container to serialize elements
+      const tempDoc = new DOMParser().parseFromString('<body></body>', 'text/html');
+      sec.elements.forEach(el => {
+        tempDoc.body.appendChild(tempDoc.importNode(el, true));
+      });
+
       passages.push({
         id: passages.length + 1,
-        name: passageName,
-        content: processSectionContent(fullHtml, validPageNumbers),
+        name: sec.name,
+        content: processSectionContent(tempDoc.body.innerHTML, validPageNumbers),
         tags: [],
         omitted: false
       });
-    } else {
-      if (matches[0].index > 0) {
-        const preamble = fullHtml.substring(0, matches[0].index);
-        if (preamble.trim()) {
-          passages.push({
-            id: passages.length + 1,
-            name: passageName,
-            content: processSectionContent(preamble, validPageNumbers),
-            tags: [],
-            omitted: false
-          });
-        }
-      }
-
-      for (let j = 0; j < matches.length; j++) {
-        const current = matches[j];
-        const next = matches[j + 1];
-        const startIndex = current.index + current.fullMatch.length;
-        const endIndex = next ? next.index : fullHtml.length;
-        const content = fullHtml.substring(startIndex, endIndex);
-        
-        passages.push({
-          id: passages.length + 1,
-          name: current.number,
-          content: processSectionContent(content, validPageNumbers),
-          tags: [],
-          omitted: false
-        });
-      }
-    }
+    });
   });
 
   return passages;

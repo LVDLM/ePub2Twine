@@ -77,6 +77,94 @@ tw-link, .nota-ref, .menu-btn, .nota-close {
   cursor: pointer !important;
 }
 
+/* Estilos de Mapas */
+.mapa-modal {
+  display: none;
+  position: fixed;
+  z-index: 25000;
+  left: 0; top: 0; width: 100%; height: 100%;
+  background-color: rgba(0,0,0,0.85) !important;
+  backdrop-filter: blur(5px);
+  justify-content: center;
+  align-items: center;
+  padding: 15px;
+}
+.mapa-content {
+  background-color: #FFF9E8 !important;
+  padding: 30px !important;
+  border: 3px double #6d4423 !important;
+  max-width: 800px;
+  width: 90%;
+  max-height: 85vh;
+  overflow-y: auto;
+  border-radius: 16px !important;
+  position: relative;
+  box-sizing: border-box;
+  box-shadow: 0 15px 40px rgba(0,0,0,0.6) !important;
+  color: #2c1e16 !important;
+  font-family: 'Trirong', serif;
+}
+.mapa-close {
+  position: absolute;
+  top: 15px; right: 20px;
+  font-size: 28px;
+  cursor: pointer;
+  color: #6d4423 !important;
+  font-weight: bold;
+  z-index: 10;
+}
+.mapa-close:hover {
+  color: #d4a017 !important;
+}
+.save-map-banner {
+  background-color: rgba(201, 166, 107, 0.1) !important;
+  border: 2px dashed #6d4423 !important;
+  border-radius: 12px !important;
+  padding: 15px 20px !important;
+  margin: 10px 0 25px 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  font-size: 0.9em;
+  box-sizing: border-box;
+}
+.save-map-btn {
+  background-color: #6d4423 !important;
+  color: #FFF9E8 !important;
+  border: 1px solid #6d4423 !important;
+  padding: 6px 14px !important;
+  font-weight: bold !important;
+  border-radius: 6px !important;
+  cursor: pointer !important;
+  transition: all 0.2s;
+  font-size: 0.95em !important;
+}
+.save-map-btn:hover {
+  background-color: #f0d756 !important;
+  color: #2c1b0e !important;
+}
+.map-selector-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  margin-top: 15px !important;
+}
+.map-selector-item {
+  background-color: rgba(109, 68, 35, 0.05) !important;
+  border: 1px solid rgba(109, 68, 35, 0.2) !important;
+  border-radius: 8px !important;
+  padding: 12px !important;
+  cursor: pointer !important;
+  font-weight: bold !important;
+  text-align: center !important;
+  transition: all 0.2s;
+}
+.map-selector-item:hover {
+  background-color: rgba(201, 166, 107, 0.15) !important;
+  border-color: #6d4423 !important;
+}
+
 /* Normalización de párrafos e imágenes */
 tw-passage {
     display: block !important;
@@ -340,6 +428,7 @@ ${customCss}
     <div id="menu-items" style="display: none">
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
+      <div class="menu-btn" id="map-menu-btn" onclick="Engine.openMapListModal()" title="Mapas" style="display: none;">🗺️</div>
       <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
     </div>
   </tw-sidebar>` : ''}
@@ -353,6 +442,13 @@ ${customCss}
   </div>
 </div>
 
+<div id="modal-mapa" class="mapa-modal" onclick="Engine.closeMap()">
+  <div class="mapa-content" onclick="event.stopPropagation()">
+    <span class="mapa-close" onclick="Engine.closeMap()">&times;</span>
+    <div id="mapa-body"></div>
+  </div>
+</div>
+
 <tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" format="Harlowe" format-version="3.3.9" style="display:none" ${startPassageName ? `data-start-passage="${startPassageName}"` : ''}>
 ${passageElements}
 </tw-storydata>
@@ -360,9 +456,20 @@ ${passageElements}
 <script>
 const Engine = {
     history: [],
+    savedMaps: [],
     footnotes: ${JSON.stringify(footnotes)},
 
     init() {
+        // Cargar mapas guardados o inicializar
+        this.savedMaps = [];
+        try {
+            const saved = JSON.parse(localStorage.getItem('epub2twine_save_${ifid}'));
+            if (saved && saved.savedMaps) {
+                this.savedMaps = saved.savedMaps;
+            }
+        } catch(e) {}
+        this.updateMapButtonVisibility();
+
         const data = document.querySelector('tw-storydata');
         const startPassageOverride = data.getAttribute('data-start-passage');
         if (startPassageOverride) this.goTo(startPassageOverride);
@@ -388,6 +495,90 @@ const Engine = {
         document.getElementById('modal-nota').style.display = 'none';
     },
 
+    updateMapButtonVisibility() {
+        const btn = document.getElementById('map-menu-btn');
+        if (!btn) return;
+        if (this.savedMaps && this.savedMaps.length > 0) {
+            btn.style.display = 'inline-flex';
+        } else {
+            btn.style.display = 'none';
+        }
+    },
+
+    saveMap(name) {
+        if (!this.savedMaps.includes(name)) {
+            this.savedMaps.push(name);
+        }
+        const banner = document.getElementById('save-map-banner-container');
+        if (banner) {
+            banner.innerHTML = '<span>🗺️ ¡Mapa guardado en tu menú superior!</span>';
+            setTimeout(() => {
+                banner.style.display = 'none';
+            }, 3000);
+        }
+        this.updateMapButtonVisibility();
+        alert("¡Mapa guardado! Ahora puedes consultarlo pulsando 🗺️ en el menú superior.");
+    },
+
+    openMapListModal() {
+        if (!this.savedMaps || this.savedMaps.length === 0) return;
+        if (this.savedMaps.length === 1) {
+            this.viewMapInModal(this.savedMaps[0]);
+        } else {
+            let html = '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.2); padding-bottom:10px;">🗺️ Mapas Guardados</h3>';
+            html += '<div class="map-selector-list">';
+            this.savedMaps.forEach(mName => {
+                html += '<div class="map-selector-item" onclick="Engine.viewMapInModal(\\'' + mName.replace(/'/g, "\\\\'") + '\\')">🗺️ ' + mName + '</div>';
+            });
+            html += '</div>';
+            document.getElementById('mapa-body').innerHTML = html;
+            document.getElementById('modal-mapa').style.display = 'flex';
+        }
+    },
+
+    viewMapInModal(name) {
+        const data = document.querySelector('tw-storydata');
+        const passages = Array.from(data.querySelectorAll('tw-passagedata'));
+        const passage = passages.find(p => p.getAttribute('name') === name);
+        if (!passage) return;
+        
+        let html = '';
+        if (this.savedMaps.length > 1) {
+            html += '<button onclick="Engine.openMapListModal()" style="background:none; border:none; color:#6d4423; font-weight:bold; cursor:pointer; margin-bottom:15px; font-family:\\'Trirong\\', serif; padding:0; display:inline-flex; align-items:center; gap:5px;">⬅️ Volver al listado</button>';
+        }
+        html += '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.1); padding-bottom:10px;">' + name + '</h3>';
+        html += '<div style="margin-top:15px;">' + this.processPassageText(passage.textContent) + '</div>';
+        
+        document.getElementById('mapa-body').innerHTML = html;
+        document.getElementById('modal-mapa').style.display = 'flex';
+    },
+
+    closeMap() {
+        document.getElementById('modal-mapa').style.display = 'none';
+    },
+
+    processPassageText(raw) {
+        // Enlaces de Twine
+        raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
+            let text, target;
+            if (inner.indexOf('|') !== -1) [text, target] = inner.split('|');
+            else if (inner.indexOf('->') !== -1) [text, target] = inner.split('->');
+            else { text = inner; target = inner; }
+            return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\'); Engine.closeMap();">' + text.trim() + '</tw-link>';
+        });
+
+        // Notas al pie
+        raw = raw.replace(/\\{\\{Nota(\\d+)\\}\\}/gi, (match, id) => {
+            return '<span class="nota-ref" onclick="Engine.showNote(' + id + ')">' + id + '</span>';
+        });
+
+        // Convertir saltos de línea a <br/> solo si no hay etiquetas HTML de bloque
+        if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote|img)/i.test(raw)) {
+            raw = raw.replace(/\\n/g, '<br/>');
+        }
+        return raw;
+    },
+
     goTo(name) {
         const data = document.querySelector('tw-storydata');
         const passages = Array.from(data.querySelectorAll('tw-passagedata'));
@@ -396,41 +587,38 @@ const Engine = {
 
         this.history.push(name);
         let raw = passage.textContent;
+        const tags = passage.getAttribute('tags') || '';
+        const isMapPassage = tags.split(' ').includes('map');
 
-        // Enlaces de Twine
-        raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
-            let text, target;
-            if (inner.indexOf('|') !== -1) [text, target] = inner.split('|');
-            else if (inner.indexOf('->') !== -1) [text, target] = inner.split('->');
-            else { text = inner; target = inner; }
-            return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\')">' + text.trim() + '</tw-link>';
-        });
-
-        // Notas al pie
-        raw = raw.replace(/\\{\\{Nota(\\d+)\\}\\}/gi, (match, id) => {
-            return '<span class="nota-ref" onclick="Engine.showNote(' + id + ')">' + id + '</span>';
-        });
-
-        const container = document.getElementById('passage-container');
-        
-        // Convertir saltos de línea a <br/> solo si no hay etiquetas HTML de bloque
-        if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw)) {
-            raw = raw.replace(/\\n/g, '<br/>');
+        let bHtml = '';
+        if (isMapPassage && !this.savedMaps.includes(name)) {
+            bHtml = '<div class="save-map-banner" id="save-map-banner-container">' + 
+                    '<span>🗺️ Has descubierto un nuevo mapa en esta sección.</span>' +
+                    '<button class="save-map-btn" onclick="Engine.saveMap(\\'' + name.replace(/'/g, "\\\\'") + '\\')">💾 Guardar Mapa</button>' +
+                    '</div>';
         }
-        const processedHtml = raw;
 
+        const processedHtml = bHtml + this.processPassageText(raw);
+        const container = document.getElementById('passage-container');
         container.innerHTML = '<tw-passage>' + processedHtml + '</tw-passage>';
         window.scrollTo(0,0);
     },
 
     save() {
-        localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ current: this.history[this.history.length-1] }));
+        localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ 
+            current: this.history[this.history.length-1],
+            savedMaps: this.savedMaps
+        }));
         alert("Guardado.");
     },
 
     load() {
         const saved = JSON.parse(localStorage.getItem('epub2twine_save_${ifid}'));
-        if (saved) this.goTo(saved.current);
+        if (saved) {
+            this.savedMaps = saved.savedMaps || [];
+            this.updateMapButtonVisibility();
+            this.goTo(saved.current);
+        }
     }
 };
 window.onload = () => Engine.init();

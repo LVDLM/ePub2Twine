@@ -145,7 +145,7 @@ const App: React.FC = () => {
       const characteristicsPassage: TwinePassage = {
         id: 1,
         name: "Características",
-        content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 abre el menú superior.</li>\n<li>💾 guarda o 📁 carga tu progreso actual.</li>\n<li>🔄 reinicia la historia.</li>\n<li>📖 cierra el menú de opciones.</li>\n<li>📚 te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|Info]]</p>`,
+        content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 Abre el menú superior.</li>\n<li>💾 Guarda o 📁 carga tu progreso actual.</li>\n<li>🗺️ Muestra el mapa (si el libro lo tiene).</li>\n<li>🔄 Reinicia la historia.</li>\n<li>📖 Cierra el menú de opciones.</li>\n<li>📚 Te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|Info]]</p>`,
         tags: [],
         omitted: false
       };
@@ -561,6 +561,26 @@ const App: React.FC = () => {
                           />
                         </div>
                         <div className="flex items-center gap-1">
+                          <button 
+                            onClick={() => {
+                              const isMap = p.tags?.includes('map');
+                              const newTags = isMap
+                                ? p.tags.filter(t => t !== 'map')
+                                : [...(p.tags || []), 'map'];
+                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                              setEpubData({ ...epubData!, passages: newPassages });
+                            }}
+                            title={p.tags?.includes('map') ? "Desmarcar como Mapa" : "Marcar como Mapa"}
+                            className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold ${
+                              p.tags?.includes('map') 
+                                ? 'bg-amber-100 text-amber-800 border border-amber-300 shadow-sm' 
+                                : 'text-slate-400 hover:text-amber-600 hover:bg-slate-100 border border-transparent'
+                            }`}
+                          >
+                            <span>🗺️</span>
+                            <span className="hidden sm:inline">{p.tags?.includes('map') ? 'Es Mapa' : 'Marcar Mapa'}</span>
+                          </button>
+
                           <button 
                             onClick={() => setPreviewPassage(p.name)} 
                             title="Previsualizar este pasaje"
