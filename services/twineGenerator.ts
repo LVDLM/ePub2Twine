@@ -413,9 +413,11 @@ const Engine = {
 
         const container = document.getElementById('passage-container');
         
-        // Convertir saltos de línea a <br/> para el renderizado final de Twine
-        // Mantenemos las etiquetas HTML de imágenes que insertamos previamente.
-        const processedHtml = raw.replace(/\\n/g, '<br/>');
+        // Convertir saltos de línea a <br/> solo si no hay etiquetas HTML de bloque
+        if (!/<(p|div|h\\d|ul|ol|li|hr|blockquote)/i.test(raw)) {
+            raw = raw.replace(/\\n/g, '<br/>');
+        }
+        const processedHtml = raw;
 
         container.innerHTML = '<tw-passage>' + processedHtml + '</tw-passage>';
         window.scrollTo(0,0);
