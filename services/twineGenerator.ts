@@ -424,12 +424,13 @@ ${customCss}
 <tw-story>
   ${features.useMenu ? `
   <tw-sidebar id="main-sidebar">
-    <div class="menu-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
+    <div class="menu-btn" id="menu-toggle-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
     <div id="menu-items" style="display: none">
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
       <div class="menu-btn" id="map-menu-btn" onclick="Engine.openMapListModal()" title="Mapas" style="display: none;">🗺️</div>
       <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
+      <div class="menu-btn" onclick="location.href='../'" title="Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
@@ -482,7 +483,14 @@ const Engine = {
 
     toggleMenu() {
         const items = document.getElementById('menu-items');
-        items.style.display = items.style.display === 'none' ? 'flex' : 'none';
+        const toggleBtn = document.getElementById('menu-toggle-btn');
+        if (items.style.display === 'none') {
+            items.style.display = 'flex';
+            if (toggleBtn) toggleBtn.innerHTML = '📖';
+        } else {
+            items.style.display = 'none';
+            if (toggleBtn) toggleBtn.innerHTML = '📒';
+        }
     },
 
     showNote(id) {
