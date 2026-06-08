@@ -11,6 +11,7 @@ import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { importTwineHtml } from './services/twineImporter';
 import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
+import { ParagraphMap } from './src/components/ParagraphMap';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
 const PROJECT_PREFIX = 'epub2twine_proj_';
@@ -39,7 +40,7 @@ const App: React.FC = () => {
   const [status, setStatus] = useState<ProcessingStatus>({ step: 'mode_selection', message: '' });
   const [epubData, setEpubData] = useState<EpubContent | null>(null);
   const [fileName, setFileName] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'edit' | 'notes' | 'multimedia' | 'css' | 'preview'>('edit');
+  const [activeTab, setActiveTab] = useState<'edit' | 'notes' | 'multimedia' | 'css' | 'preview' | 'map'>('edit');
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [conversionMode, setConversionMode] = useState<ConversionMode | null>(null);
   const [projects, setProjects] = useState<ProjectMetadata[]>([]);
@@ -259,6 +260,17 @@ const App: React.FC = () => {
     }
   };
 
+  const handleSelectPassageByName = (name: string) => {
+    if (!epubData) return;
+    const found = epubData.passages.find(p => p.name === name);
+    if (found) {
+      setActiveTab('edit');
+      setTimeout(() => {
+        scrollToPassage(found.id);
+      }, 150);
+    }
+  };
+
   const filteredPassages = useMemo(() => {
     if (!epubData) return [];
     if (!searchQuery.trim()) return epubData.passages;
@@ -397,7 +409,7 @@ const App: React.FC = () => {
                 className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'maps' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
               >
                 <Map size={16} />
-                4. SISTEMA DE MAPAS
+                4. MAPAS, OBJETOS Y FLUJO
               </button>
               <button
                 onClick={() => setFaqTab('menu')}
@@ -538,41 +550,46 @@ const App: React.FC = () => {
               {faqTab === 'maps' && (
                 <div className="space-y-6 animate-in fade-in duration-150">
                   <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
-                    <Map className="text-amber-500 w-5 h-5 animate-pulse" /> El Sistema de Mapas de Cartografía
+                    <Map className="text-amber-500 w-5 h-5 animate-pulse" /> Mapas de Cartografía, Objetos de Inventario y Flujos
                   </h4>
                   <p className="text-slate-600 text-sm leading-relaxed">
-                    ePub2Twine revoluciona las partidas clásicas con un maravilloso sistema integrado de mapas dinámicos. El jugador arranca el juego con el visor de mapas apagado; los mapas solo se volverán disponibles cuando explore los puntos correctos en su andadura.
+                    ePub2Twine rediseña por completo la experiencia de tus librojuegos incorporando cartografía dinámica descubrible, gestión de mochilas de objetos/inventario e instrumentos editoriales avanzados como el nuevo <strong>Mapa de Relaciones</strong>.
                   </p>
 
                   <div className="space-y-4">
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
                       <div className="flex items-center gap-2">
-                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 1</span>
-                        <h5 className="font-bold text-slate-800 text-sm">Declarar un Mapa Activo</h5>
+                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">🗺️ SISTEMA DE CARTOGRAFÍA</span>
+                        <h5 className="font-bold text-slate-800 text-sm">Declarar y Entregar Mapas</h5>
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        Busca el pasaje que contiene la silueta del mapa (ej. "Mapa de la Mazmorra"). Abre la pestaña de edición de dicho pasaje en el editor de la izquierda y haz clic en la opción <strong>"Marcar este pasaje como un mapa activo"</strong>. Esto añade una etiqueta interna <code>map</code> al pasaje para que funcione como cartel o visualizador cartográfico.
+                        Puedes marcar cualquier pasaje que contenga una ilustración o descripción cartográfica pulsando <strong>"Definir Mapa"</strong>. En cualquier otro pasaje de la aventura, puedes utilizar el selector de <strong>"Entrega de Mapas"</strong> para que el jugador desbloquee ese plano del terreno al transicionar por él. Podrá acceder a ellos a través de un visualizador animado en la cabecera interactiva del juego.
                       </p>
                     </div>
 
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
                       <div className="flex items-center gap-2">
-                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 2</span>
-                        <h5 className="font-bold text-slate-800 text-sm">Asignar Puntos de Descubrimiento / Entrega</h5>
+                        <span className="bg-yellow-100 text-yellow-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full">🎒 SISTEMA DE OBJETOS INTERACTIVOS</span>
+                        <h5 className="font-bold text-slate-800 text-sm">Convertir Párrafos en Ítems y Entregar Inventario</h5>
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        El jugador no dispone del mapa al iniciar. Debes elegir en qué lugares o párrafos de la historia se le hace entrega de él al lector. Entra en el pasaje concreto de entrega (por ejemplo, el párrafo "Enfrentamiento y Logro"), despliega el selector <strong>"Elegir qué mapa(s) descubiertos se entregan en este punto"</strong> y asocia el mapa correspondiente. Esto guardará las etiquetas de entrega de forma transparente en el pasaje.
+                        Puedes declarar pasajes como objetos utilizables de la aventura haciendo clic en <strong>"Definir Objeto"</strong> (por ejemplo, "Llave de Cobre" o "Poción de Salud"). Luego, en los párrafos clave de exploración, puedes usar el menú desplegable <strong>"Entrega de Objetos: Elegir qué objeto(s) se entregan"</strong>. El motor inyectará automáticamente un sistema de inventario persistente en la cabecera superior y una mochila de consulta dinámica para que el jugador gestione sus posesiones en vivo.
                       </p>
                     </div>
 
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
                       <div className="flex items-center gap-2">
-                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 3</span>
-                        <h5 className="font-bold text-slate-800 text-sm">Múltiples Mapas Dinámicos</h5>
+                        <span className="bg-indigo-100 text-indigo-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">🗺️ MAPA DE FLUJO DE DECISIONES (NUEVO)</span>
+                        <h5 className="font-bold text-slate-800 text-sm">El Visor Relacional de Historias</h5>
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        Si tu aventura entrega múltiples planos de terreno a lo largo de la historia (ej. "Mapa de las Cloacas" y más tarde "Mapa de la Fortaleza"), el sistema se adapta automáticamente. Cuando el jugador pulsa <code>🗺️</code>, el visor presentará botones discretos para alternar con fluidez entre cada uno de los mapas descubiertos. El explorador puede probarlo y jugarlo secuencialmente.
+                        El botón 🗺️ del menú lateral izquierdo accede a una completísima visualización interactiva de tu aventura en tarjetas estructuradas, abandonando obsoletos globos estáticos:
                       </p>
+                      <ul className="list-disc pl-5 text-[11px] text-slate-400 space-y-1 leading-relaxed">
+                        <li><strong className="text-slate-600">Código de Colores de Tarjetas</strong>: Gris para relatos normales, Amarillo para hilos que contienen objetos, Ámbar para descubrimientos geográficos, Rojo para callejones de muerte/Game Over y Verde para finales victoriosos.</li>
+                        <li><strong className="text-slate-600">Interactividad de Arrastre</strong>: Ordena tus párrafos como mejor convenga a tu espacio, o pulsa el botón de organización automática (<span className="text-amber-600">⚡</span>) para recomputar un esquema de flujo basado en distancias.</li>
+                        <li><strong className="text-slate-600 font-bold">Flujos Enfocados</strong>: Pasa el cursor por cualquier tarjeta para atenuar instantáneamente todas las secciones ajenas a su hilo de decisiones actual y ver líneas de conexión precisas desde qué punto entra el jugador y hacia cuáles tiene la opción de saltar.</li>
+                      </ul>
                     </div>
                   </div>
                 </div>
@@ -598,7 +615,7 @@ const App: React.FC = () => {
                     <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
                       <h5 className="font-extrabold text-slate-800 text-xs">💾 Guardado / 📁 Carga</h5>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Permite grabar y recuperar de forma inmediata el estado completo de la andadura, la posición lectora e inventario de mapas. Usa el almacenamiento aislado del navegador.
+                        Permite grabar y recuperar de forma inmediata el estado completo de la andadura, la posición lectora e inventario de mapas y objetos descubiertos.
                       </p>
                     </div>
 
@@ -610,9 +627,16 @@ const App: React.FC = () => {
                     </div>
 
                     <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
+                      <h5 className="font-extrabold text-slate-800 text-xs">🎒 Mochila de Inventario / Objetos</h5>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Este icono aparece dinámicamente al adquirir tu primer objeto en la historia. Abre la mochila interactiva con el registro y descripción completa de los ítems coleccionados.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm sm:col-span-2">
                       <h5 className="font-extrabold text-slate-800 text-xs">🔄 Reinicio Seguro</h5>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Restablece todos los datos de juego almacenados y devuelve el flujo de lectura al párrafo inicial del librojuego.
+                        Restablece todos los datos de juego almacenados (incluyendo mapas descubiertos y objetos en mochila) y devuelve el flujo de lectura al párrafo inicial.
                       </p>
                     </div>
                   </div>
@@ -654,7 +678,7 @@ const App: React.FC = () => {
 
           {/* Footer */}
           <div className="px-8 py-4 bg-slate-50 border-t border-slate-200/60 flex items-center justify-between text-slate-500 text-xs shrink-0">
-            <span>ePub2Twine v1.0.0 — El conversor definitivo de librojuegos</span>
+            <span>ePub2Twine v1.2.0 — El conversor definitivo de librojuegos</span>
             <button 
               onClick={() => setIsFaqOpen(false)}
               className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold px-6 py-2 rounded-xl transition-all shadow-md cursor-pointer"
@@ -932,6 +956,14 @@ const App: React.FC = () => {
             title="Editor CSS"
           >
             <Code className="w-5 h-5" />
+          </button>
+
+          <button 
+            onClick={() => { setActiveTab('map'); setIsSearchVisible(false); }} 
+            className={`p-2.5 rounded-xl transition-all ${activeTab === 'map' ? 'bg-amber-100 text-amber-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+            title="Mapa de Flujo de Decisiones"
+          >
+            <Map className="w-5 h-5" />
           </button>
 
           <div className="w-8 border-t border-slate-100 my-1"></div>
@@ -1410,6 +1442,22 @@ const App: React.FC = () => {
              <div className="h-full p-8 bg-slate-100/30">
                 <iframe srcDoc={previewHtml} className="w-full h-full bg-white rounded-[2.5rem] shadow-2xl border border-slate-200" title="Full Game Preview" />
              </div>
+          )}
+
+          {activeTab === 'map' && (
+            <div className="h-full w-full">
+              {epubData ? (
+                <ParagraphMap 
+                  passages={epubData.passages}
+                  currentProjectId={currentProjectId}
+                  onSelectPassage={handleSelectPassageByName}
+                />
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center text-slate-400 font-medium p-8">
+                  <p className="text-sm">Por favor, carga o genera un proyecto para ver el mapa de decisiones.</p>
+                </div>
+              )}
+            </div>
           )}
         </main>
       </div>
