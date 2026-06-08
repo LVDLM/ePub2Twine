@@ -36,6 +36,75 @@ tw-sidebar tw-icon { display: none !important; }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
 .menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
 
+/* Dialogos y Alertas del Motor */
+.engine-dialog-modal {
+  display: none;
+  position: fixed;
+  z-index: 30000;
+  left: 0; top: 0; width: 100%; height: 100%;
+  background-color: rgba(0,0,0,0.85);
+  backdrop-filter: blur(5px);
+  justify-content: center;
+  align-items: center;
+  font-family: 'Trirong', serif;
+  box-sizing: border-box;
+  padding: 15px;
+}
+.engine-dialog-content {
+  background-color: #FFF9E8 !important;
+  padding: 30px !important;
+  border: 3px double #6d4423 !important;
+  max-width: 440px;
+  width: 90%;
+  border-radius: 16px !important;
+  position: relative;
+  box-shadow: 0 15px 40px rgba(0,0,0,0.6) !important;
+  color: #2c1e16 !important;
+  text-align: center;
+}
+.engine-dialog-title {
+  font-weight: bold !important;
+  font-size: 1.3em !important;
+  margin-bottom: 12px !important;
+  color: #6d4423 !important;
+}
+.engine-dialog-message {
+  font-size: 1em !important;
+  line-height: 1.5 !important;
+  margin-bottom: 24px !important;
+  color: #4a3424 !important;
+}
+.engine-dialog-buttons {
+  display: flex !important;
+  justify-content: center !important;
+  gap: 15px !important;
+}
+.engine-dialog-btn {
+  background-color: #6d4423 !important;
+  color: #FFF9E8 !important;
+  border: 1px solid #6d4423 !important;
+  padding: 8px 18px !important;
+  font-weight: bold !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  transition: all 0.2s !important;
+  font-size: 0.95em !important;
+  min-width: 100px !important;
+}
+.engine-dialog-btn:hover {
+  background-color: #f0d756 !important;
+  color: #2c1b0e !important;
+}
+.engine-dialog-btn.cancel {
+  background-color: #ffffff !important;
+  color: #6d4423 !important;
+  border-color: rgba(109, 68, 35, 0.4) !important;
+}
+.engine-dialog-btn.cancel:hover {
+  background-color: #f5f2e9 !important;
+  color: #6d4423 !important;
+}
+
 .nota-modal {
   display: none;
   position: fixed;
@@ -163,6 +232,62 @@ tw-link, .nota-ref, .menu-btn, .nota-close {
 .map-selector-item:hover {
   background-color: rgba(201, 166, 107, 0.15) !important;
   border-color: #6d4423 !important;
+}
+
+/* Flechas de navegación en los laterales del contenido */
+.map-side-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background-color: #6d4423 !important;
+  color: #FFF9E8 !important;
+  border: 1px solid #6d4423 !important;
+  width: 44px;
+  height: 44px;
+  border-radius: 50% !important;
+  font-size: 20px !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3) !important;
+  z-index: 100;
+}
+.map-side-btn:hover {
+  background-color: #f0d756 !important;
+  color: #2c1b0e !important;
+  transform: translateY(-50%) scale(1.1);
+}
+.map-side-btn.left {
+  left: -22px;
+}
+.map-side-btn.right {
+  right: -22px;
+}
+
+@media (max-width: 640px) {
+  .map-side-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 16px !important;
+  }
+  .map-side-btn.left {
+    left: 8px;
+  }
+  .map-side-btn.right {
+    right: 8px;
+  }
+  .mapa-content {
+    padding: 30px 15px 20px 15px !important;
+  }
+}
+
+.mapa-content tw-link {
+  pointer-events: none !important;
+  opacity: 0.85;
+  text-decoration: none !important;
+  cursor: default !important;
 }
 
 /* Normalización de párrafos e imágenes */
@@ -378,7 +503,17 @@ function escapeForTwine(text: string) {
 export function generateTwineHtml(data: EpubContent, config: AppConfig, startPassageName?: string): string {
   const { title, passages, footnotes } = data;
   const { theme, customCss, imageMappings, features } = config;
-  const ifid = crypto.randomUUID();
+  // Generar un IFID estable basado en el título para que el localStorage sea persistente entre previsualizaciones del editor
+  const getStableHash = (str: string) => {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash << 5) - hash + str.charCodeAt(i);
+      hash |= 0;
+    }
+    return Math.abs(hash).toString(16);
+  };
+  const titleSlug = (title || 'story').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ifid = `epub2twine-ifid-${titleSlug || 'story'}-${getStableHash(title || 'epub2twine')}`;
   const activePassages = passages.filter(p => !p.omitted);
   const startNode = activePassages.length > 0 ? activePassages[0].id : 0;
 
@@ -429,26 +564,37 @@ ${customCss}
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
       <div class="menu-btn" id="map-menu-btn" onclick="Engine.openMapListModal()" title="Mapas" style="display: none;">🗺️</div>
-      <div class="menu-btn" onclick="location.reload()" title="Reiniciar">🔄</div>
+      <div class="menu-btn" onclick="Engine.restart()" title="Reiniciar">🔄</div>
       <div class="menu-btn" onclick="location.href='../'" title="Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
   <div id="passage-container"></div>
+
+  <div id="modal-nota" class="nota-modal" onclick="Engine.closeNote()">
+    <div class="nota-content" onclick="event.stopPropagation()">
+      <span class="nota-close" onclick="Engine.closeNote()">&times;</span>
+      <div id="nota-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-mapa" class="mapa-modal" onclick="Engine.closeMap()">
+    <div class="mapa-content" onclick="event.stopPropagation()">
+      <span class="mapa-close" onclick="Engine.closeMap()">&times;</span>
+      <div id="mapa-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-dialog" class="engine-dialog-modal" onclick="Engine.closeDialog(false)">
+    <div class="engine-dialog-content" onclick="event.stopPropagation()">
+      <div id="dialog-title" class="engine-dialog-title">Aviso</div>
+      <div id="dialog-message" class="engine-dialog-message"></div>
+      <div class="engine-dialog-buttons">
+        <button id="dialog-btn-cancel" class="engine-dialog-btn cancel" onclick="Engine.closeDialog(false)">Cancelar</button>
+        <button id="dialog-btn-ok" class="engine-dialog-btn" onclick="Engine.closeDialog(true)">Aceptar</button>
+      </div>
+    </div>
+  </div>
 </tw-story>
-
-<div id="modal-nota" class="nota-modal" onclick="Engine.closeNote()">
-  <div class="nota-content" onclick="event.stopPropagation()">
-    <span class="nota-close" onclick="Engine.closeNote()">&times;</span>
-    <div id="nota-body"></div>
-  </div>
-</div>
-
-<div id="modal-mapa" class="mapa-modal" onclick="Engine.closeMap()">
-  <div class="mapa-content" onclick="event.stopPropagation()">
-    <span class="mapa-close" onclick="Engine.closeMap()">&times;</span>
-    <div id="mapa-body"></div>
-  </div>
-</div>
 
 <tw-storydata name="${title}" startnode="${startNode}" ifid="${ifid}" format="Harlowe" format-version="3.3.9" style="display:none" ${startPassageName ? `data-start-passage="${startPassageName}"` : ''}>
 ${passageElements}
@@ -459,6 +605,40 @@ const Engine = {
     history: [],
     savedMaps: [],
     footnotes: ${JSON.stringify(footnotes)},
+    pendingDialogResolver: null,
+
+    showAlert(title, message) {
+        return new Promise((resolve) => {
+            this.pendingDialogResolver = resolve;
+            document.getElementById('dialog-title').innerText = title || "Aviso";
+            document.getElementById('dialog-message').innerText = message;
+            document.getElementById('dialog-btn-cancel').style.display = 'none';
+            document.getElementById('dialog-btn-ok').innerText = "Aceptar";
+            document.getElementById('modal-dialog').style.display = 'flex';
+        });
+    },
+
+    showConfirm(title, message, okText, cancelText) {
+        return new Promise((resolve) => {
+            this.pendingDialogResolver = resolve;
+            document.getElementById('dialog-title').innerText = title || "Confirmación";
+            document.getElementById('dialog-message').innerText = message;
+            const cancelBtn = document.getElementById('dialog-btn-cancel');
+            cancelBtn.style.display = 'inline-block';
+            cancelBtn.innerText = cancelText || "Cancelar";
+            document.getElementById('dialog-btn-ok').innerText = okText || "Aceptar";
+            document.getElementById('modal-dialog').style.display = 'flex';
+        });
+    },
+
+    closeDialog(accepted) {
+        document.getElementById('modal-dialog').style.display = 'none';
+        if (this.pendingDialogResolver) {
+            const resolve = this.pendingDialogResolver;
+            this.pendingDialogResolver = null;
+            resolve(accepted);
+        }
+    },
 
     init() {
         // Cargar mapas guardados o inicializar
@@ -469,6 +649,7 @@ const Engine = {
                 this.savedMaps = saved.savedMaps;
             }
         } catch(e) {}
+
         this.updateMapButtonVisibility();
 
         const data = document.querySelector('tw-storydata');
@@ -514,37 +695,63 @@ const Engine = {
     },
 
     saveMap(name) {
-        if (!this.savedMaps.includes(name)) {
-            this.savedMaps.push(name);
+        let list;
+        if (typeof name === 'string') {
+            list = name.split('|||');
+        } else {
+            list = Array.isArray(name) ? name : [name];
         }
+        let addedCount = 0;
+        list.forEach(item => {
+            if (item && !this.savedMaps.includes(item)) {
+                this.savedMaps.push(item);
+                addedCount++;
+            }
+        });
+        // Auto-guardado de los mapas descubiertos
+        try {
+            localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ 
+                current: this.history[this.history.length-1],
+                savedMaps: this.savedMaps
+            }));
+        } catch(e) {}
+        
         const banner = document.getElementById('save-map-banner-container');
         if (banner) {
-            banner.innerHTML = '<span>🗺️ ¡Mapa guardado en tu menú superior!</span>';
+            banner.innerHTML = addedCount === 1 
+                ? '<span>🗺️ ¡Mapa guardado en tu menú superior!</span>'
+                : '<span>🗺️ ¡Mapas guardados en tu menú superior!</span>';
             setTimeout(() => {
                 banner.style.display = 'none';
             }, 3000);
         }
         this.updateMapButtonVisibility();
-        alert("¡Mapa guardado! Ahora puedes consultarlo pulsando 🗺️ en el menú superior.");
+        this.showAlert(
+            "¡Mapa Descubierto!", 
+            addedCount === 1 
+                ? "Has guardado un nuevo mapa. Pulsa Aceptar para verlo en tu colección de mapas." 
+                : "Has guardado nuevos mapas. Pulsa Aceptar para verlos en tu colección de mapas."
+        ).then(() => {
+            this.openMapListModal();
+        });
     },
 
     openMapListModal() {
         if (!this.savedMaps || this.savedMaps.length === 0) return;
-        if (this.savedMaps.length === 1) {
-            this.viewMapInModal(this.savedMaps[0]);
-        } else {
-            let html = '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.2); padding-bottom:10px;">🗺️ Mapas Guardados</h3>';
-            html += '<div class="map-selector-list">';
-            this.savedMaps.forEach(mName => {
-                html += '<div class="map-selector-item" onclick="Engine.viewMapInModal(\\'' + mName.replace(/'/g, "\\\\'") + '\\')">🗺️ ' + mName + '</div>';
-            });
-            html += '</div>';
-            document.getElementById('mapa-body').innerHTML = html;
-            document.getElementById('modal-mapa').style.display = 'flex';
-        }
+        this.viewMapIndex(0);
     },
 
-    viewMapInModal(name) {
+    viewMapIndex(index) {
+        if (!this.savedMaps || this.savedMaps.length === 0) return;
+        
+        // Ciclado de páginas (wrap around)
+        if (index < 0) {
+            index = this.savedMaps.length - 1;
+        } else if (index >= this.savedMaps.length) {
+            index = 0;
+        }
+
+        const name = this.savedMaps[index];
         const data = document.querySelector('tw-storydata');
         const passages = Array.from(data.querySelectorAll('tw-passagedata'));
         const passage = passages.find(p => p.getAttribute('name') === name);
@@ -552,10 +759,18 @@ const Engine = {
         
         let html = '';
         if (this.savedMaps.length > 1) {
-            html += '<button onclick="Engine.openMapListModal()" style="background:none; border:none; color:#6d4423; font-weight:bold; cursor:pointer; margin-bottom:15px; font-family:\\'Trirong\\', serif; padding:0; display:inline-flex; align-items:center; gap:5px;">⬅️ Volver al listado</button>';
+            // Botones en los laterales (efecto páginas de libro / mapa)
+            html += '<button class="map-side-btn left" onclick="Engine.viewMapIndex(' + (index - 1) + ')" title="Mapa anterior">◀</button>';
+            html += '<button class="map-side-btn right" onclick="Engine.viewMapIndex(' + (index + 1) + ')" title="Siguiente mapa">▶</button>';
+            
+            // Indicador de Paginación Superior
+            html += '<div style="display:flex; justify-content:center; margin-bottom:15px;">';
+            html += '  <span style="background-color:rgba(109, 68, 35, 0.1); color:#6d4423; font-weight:bold; font-size:0.85em; padding:4px 12px; border-radius:12px; font-family:\\'Trirong\\', serif; letter-spacing: 0.5px;">🗺️ ' + (index + 1) + ' / ' + this.savedMaps.length + '</span>';
+            html += '</div>';
         }
-        html += '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.1); padding-bottom:10px;">' + name + '</h3>';
-        html += '<div style="margin-top:15px;">' + this.processPassageText(passage.textContent) + '</div>';
+        
+        html += '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.1); padding-bottom:10px; text-align:center;">' + name + '</h3>';
+        html += '<div style="margin-top:15px; font-family:\\'Trirong\\', serif; color:#2c1e16; line-height:1.6;">' + this.processPassageText(passage.textContent) + '</div>';
         
         document.getElementById('mapa-body').innerHTML = html;
         document.getElementById('modal-mapa').style.display = 'flex';
@@ -596,10 +811,33 @@ const Engine = {
         this.history.push(name);
         let raw = passage.textContent;
         const tags = passage.getAttribute('tags') || '';
-        const isMapPassage = tags.split(' ').includes('map');
+        const tagsList = tags.split(' ');
+        
+        const isMapPassage = tagsList.includes('map');
+        const deliveredMaps = tagsList
+            .filter(t => t.startsWith('maplnk-'))
+            .map(t => decodeURIComponent(t.substring(7)))
+            .filter(Boolean);
+
+        const unsavedDeliveredMaps = deliveredMaps.filter(mName => !this.savedMaps.includes(mName));
 
         let bHtml = '';
-        if (isMapPassage && !this.savedMaps.includes(name)) {
+        if (unsavedDeliveredMaps.length > 0) {
+            if (unsavedDeliveredMaps.length === 1) {
+                const targetMapName = unsavedDeliveredMaps[0];
+                bHtml = '<div class="save-map-banner" id="save-map-banner-container">' + 
+                        '<span>🗺️ Has descubierto el mapa: <strong>' + targetMapName + '</strong>.</span>' +
+                        '<button class="save-map-btn" onclick="Engine.saveMap(\\'' + targetMapName.replace(/'/g, "\\\\'") + '\\')">💾 Guardar Mapa</button>' +
+                        '</div>';
+            } else {
+                const arg = unsavedDeliveredMaps.map(m => m.replace(/'/g, "\\\\'")).join('|||');
+                const mapsTitleList = unsavedDeliveredMaps.join(', ');
+                bHtml = '<div class="save-map-banner" id="save-map-banner-container">' + 
+                        '<span>🗺️ Has descubierto nuevos mapas: <strong>' + mapsTitleList + '</strong>.</span>' +
+                        '<button class="save-map-btn" onclick="Engine.saveMap(\\'' + arg + '\\')">💾 Guardar Mapas</button>' +
+                        '</div>';
+            }
+        } else if (isMapPassage && !this.savedMaps.includes(name)) {
             bHtml = '<div class="save-map-banner" id="save-map-banner-container">' + 
                     '<span>🗺️ Has descubierto un nuevo mapa en esta sección.</span>' +
                     '<button class="save-map-btn" onclick="Engine.saveMap(\\'' + name.replace(/'/g, "\\\\'") + '\\')">💾 Guardar Mapa</button>' +
@@ -617,7 +855,7 @@ const Engine = {
             current: this.history[this.history.length-1],
             savedMaps: this.savedMaps
         }));
-        alert("Guardado.");
+        this.showAlert("Partida Guardada", "Tu progreso actual ha sido guardado de forma segura en tu navegador.");
     },
 
     load() {
@@ -627,6 +865,22 @@ const Engine = {
             this.updateMapButtonVisibility();
             this.goTo(saved.current);
         }
+    },
+
+    restart() {
+        this.showConfirm(
+            "Reiniciar Aventura", 
+            "¿Estás seguro de que deseas reiniciar la partida? Perderás todo tu progreso actual y volverás al inicio.",
+            "Sí, reiniciar",
+            "Cancelar"
+        ).then((confirmed) => {
+            if (confirmed) {
+                try {
+                    localStorage.removeItem('epub2twine_save_${ifid}');
+                } catch(e) {}
+                location.reload();
+            }
+        });
     }
 };
 window.onload = () => Engine.init();

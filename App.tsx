@@ -4,7 +4,8 @@ import {
   FileUp, Download, Loader2, Sparkles, 
   ImageIcon, Play, Edit3, 
   Trash2, Eye, EyeOff, Code, History,
-  BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode
+  BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
+  HelpCircle, Map, CheckCircle2
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -48,6 +49,10 @@ const App: React.FC = () => {
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [previewPassage, setPreviewPassage] = useState<string | null>(null);
   const [bulkPrefix, setBulkPrefix] = useState('img/');
+  const [activeMapDropdown, setActiveMapDropdown] = useState<number | null>(null);
+  const [isFaqOpen, setIsFaqOpen] = useState(false);
+  const [faqTab, setFaqTab] = useState<'import' | 'links' | 'images' | 'maps' | 'menu' | 'author_tips'>('import');
+  const [emptyPassagesInfo, setEmptyPassagesInfo] = useState<{ count: number, originalPassages: any[] } | null>(null);
   
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
@@ -57,6 +62,11 @@ const App: React.FC = () => {
     imageMappings: {},
     features: { useMenu: true, useSaveSystem: true }
   });
+
+  const mapPassages = useMemo(() => {
+    if (!epubData) return [];
+    return epubData.passages.filter(p => p.tags?.includes('map') && p.name);
+  }, [epubData]);
 
   // Cargar lista de proyectos al inicio
   useEffect(() => {
@@ -155,7 +165,11 @@ const App: React.FC = () => {
         id: p.id + 1
       }));
 
-      data.passages = [characteristicsPassage, ...shiftedPassages];
+      // Detect empty passages in raw imported content (excluding characteristics)
+      const emptyCount = shiftedPassages.filter(p => !p.content || p.content.trim() === '').length;
+
+      const fullPassages = [characteristicsPassage, ...shiftedPassages];
+      data.passages = fullPassages;
 
       setEpubData(data);
       const initialMappings: Record<string, string> = {};
@@ -164,7 +178,16 @@ const App: React.FC = () => {
       
       const newId = crypto.randomUUID();
       setCurrentProjectId(newId);
-      setStatus({ step: 'complete', message: 'Listo.' });
+
+      if (emptyCount > 0) {
+        setEmptyPassagesInfo({
+          count: emptyCount,
+          originalPassages: fullPassages
+        });
+        setStatus({ step: 'unzipping', message: 'Párrafos vacíos detectados...' });
+      } else {
+        setStatus({ step: 'complete', message: 'Listo.' });
+      }
     } catch (error) {
       console.error(error);
       setStatus({ step: 'error', message: 'Error en el archivo.' });
@@ -261,6 +284,383 @@ const App: React.FC = () => {
     URL.revokeObjectURL(url);
   }, [previewHtml, fileName]);
 
+  const handleKeepEmptyPassages = () => {
+    if (!emptyPassagesInfo) return;
+    setStatus({ step: 'complete', message: 'Listo. Se han conservado los pasajes vacíos.' });
+    setEmptyPassagesInfo(null);
+  };
+
+  const handleDeleteEmptyPassages = () => {
+    if (!emptyPassagesInfo) return;
+    if (!confirm(`¿Estás seguro de que deseas eliminar de forma permanente los ${emptyPassagesInfo.count} párrafos/pasajes vacíos identificados?`)) return;
+
+    if (epubData) {
+      const filtered = epubData.passages.filter(p => p.id === 1 || (p.content && p.content.trim() !== ''));
+      setEpubData({
+        ...epubData,
+        passages: filtered
+      });
+    }
+    setStatus({ step: 'complete', message: 'Listo. Se han eliminado los pasajes vacíos.' });
+    setEmptyPassagesInfo(null);
+  };
+
+  const renderEmptyPassagesModal = () => {
+    if (!emptyPassagesInfo) return null;
+
+    return (
+      <div className="fixed inset-0 z-[210] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 pr-4 md:p-8 animate-in fade-in duration-200">
+        <div className="bg-white w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col p-8 animate-in zoom-in-95 duration-200 border border-slate-200 text-center">
+          <div className="inline-flex p-3.5 bg-rose-50 border border-rose-100 text-rose-600 rounded-3xl mx-auto mb-5 shadow-sm">
+            <Trash2 size={28} />
+          </div>
+          <h3 className="text-2xl font-black text-slate-800 mb-2">Párrafos vacíos detectados</h3>
+          <p className="text-slate-500 text-sm mb-6 leading-relaxed">
+            Se han identificado <strong>{emptyPassagesInfo.count}</strong> secciones o párrafos totalmente vacíos en este EPUB (debido al formato o separadores originales). ¿Qué deseas hacer?
+          </p>
+
+          <div className="flex flex-col gap-3">
+            <button
+              onClick={handleDeleteEmptyPassages}
+              className="w-full bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-extrabold py-3.5 px-6 rounded-2xl transition-all shadow-md cursor-pointer text-sm"
+            >
+              🗑️ Eliminar todos los vacíos
+            </button>
+            <button
+              onClick={handleKeepEmptyPassages}
+              className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-700 font-extrabold py-3.5 px-6 rounded-2xl transition-all border border-slate-250 cursor-pointer text-sm"
+            >
+              🔎 Mantener y revisar en el editor
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderFaqModal = () => {
+    if (!isFaqOpen) return null;
+
+    return (
+      <div className="fixed inset-0 z-[200] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 md:p-8 animate-in fade-in duration-200">
+        <div className="bg-white w-full max-w-5xl h-[85vh] rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-200 border border-slate-200">
+          {/* Header */}
+          <div className="px-8 py-5 bg-gradient-to-r from-amber-50 to-amber-100/30 border-b border-rose-100/50 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="bg-amber-100 p-2.5 rounded-xl text-amber-600 shadow-inner"><HelpCircle size={22} /></div>
+              <div>
+                <h3 className="font-extrabold text-slate-800 text-lg leading-tight">Guía de Ayuda & F.A.Q.</h3>
+                <p className="text-xs text-slate-500 font-medium italic">Todo lo que necesitas saber para crear auténticas joyas interactivas</p>
+              </div>
+            </div>
+            <button 
+              onClick={() => setIsFaqOpen(false)} 
+              className="p-2 bg-slate-105 hover:bg-slate-200 rounded-full transition-all text-slate-400 hover:text-slate-900 cursor-pointer border border-slate-200/45 shadow-sm"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="flex flex-1 overflow-hidden">
+            {/* Sidebar Tabs */}
+            <aside className="w-64 bg-slate-100/60 border-r border-slate-150 p-4 shrink-0 flex flex-col gap-1.5 overflow-y-auto">
+              <button
+                onClick={() => setFaqTab('import')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'import' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <BookOpen size={16} />
+                1. IMPORTACIÓN Y MODOS
+              </button>
+              <button
+                onClick={() => setFaqTab('links')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'links' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <Hash size={16} />
+                2. ENLACES AUTOMÁTICOS
+              </button>
+              <button
+                onClick={() => setFaqTab('images')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'images' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <ImageIcon size={16} />
+                3. GESTIÓN DE IMÁGENES
+              </button>
+              <button
+                onClick={() => setFaqTab('maps')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'maps' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <Map size={16} />
+                4. SISTEMA DE MAPAS
+              </button>
+              <button
+                onClick={() => setFaqTab('menu')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'menu' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <Layout size={16} />
+                5. MENÚ SUPERIOR
+              </button>
+              <button
+                onClick={() => setFaqTab('author_tips')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'author_tips' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <Sparkles size={16} />
+                6. CONSEJOS AUTOR / IFID
+              </button>
+
+              <div className="mt-auto p-4 bg-amber-50 rounded-2xl border border-amber-100 text-[11px] text-amber-800 leading-relaxed font-semibold">
+                <strong>¿Sabías qué?</strong> El editor funciona offline guardando tus progresos localmente en tiempo real de forma segura.
+              </div>
+            </aside>
+
+            {/* Tab Contents */}
+            <main className="flex-1 overflow-y-auto p-8 custom-scrollbar bg-slate-50/20">
+              {faqTab === 'import' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <BookOpen className="text-amber-500 w-5 h-5 animate-bounce" /> Importación de EPUB y Modos de Conversión
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    ePub2Twine te permite reconvertir de manera limpia cualquier libro digital estándar (EPUB) en un juego interactivo de Twine totalmente web. Solo arrastra el archivo EPUB en la sección de inicio o cárgalo.
+                  </p>
+                  
+                  <div className="grid sm:grid-cols-2 gap-6 pt-2">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                        <h5 className="font-extrabold text-slate-800 text-sm">Modo Páginas (Novelas o Relatos)</h5>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Este modo asocia cada recurso/capítulo HTML original del ePub a un pasaje independiente de Twine. Mantiene el sentido secuencial y la cohesión de capítulos grandes. Es la mejor elección para historias estructuradas por capítulos, relatos interactivos o novelas visuales.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                        <h5 className="font-extrabold text-slate-800 text-sm">Modo Párrafos (Librojuegos Clásicos)</h5>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Excelente para clásicos tipo "Elige tu propia aventura" o juegos de rol. El motor escanea el texto del ePub para agrupar contenido basándose en números de párrafo (ej. 1, 24, 305). Si el ePub contiene una lista larga de secciones numeradas en un mismo archivo, las separa en pasajes individuales de forma automática.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-100/50 p-5 rounded-2xl border border-slate-200/60 leading-relaxed text-xs text-slate-600">
+                    <strong>💡 Reimportación de HTML:</strong> Si exportaste tu proyecto terminado, puedes importarlo directamente de nuevo en la pantalla inicial haciendo clic en <em>"¿Ya tienes un HTML de Twine?"</em>. El editor restaurará todos los textos, imágenes, CSS y configuraciones de mapas para que sigas trabajando exactamente donde lo guardaste.
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'links' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <Hash className="text-amber-500 w-5 h-5" /> Enlaces y Vinculación entre Pasajes
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    Un librojuego cobra vida gracias a los saltos entre sus secciones. ePub2Twine implementa un robusto sistema automatizado de enlaces y cómodas opciones de edición manual.
+                  </p>
+
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                      <div className="bg-emerald-50 text-emerald-600 p-2 rounded-lg mt-0.5 shrink-0"><CheckCircle2 size={16} /></div>
+                      <div>
+                        <h5 className="font-extrabold text-slate-800 text-sm">Conversión Automática Inteligente</h5>
+                        <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                          El conversor escanea descripciones imperativas como *"pasa al 45"*, *"ve al 18"*, *"dirígete al 101"* o *"si decides atacar vete al 3"*. Convierte estos disparadores numéricos de manera transparente en enlaces interactivos sin alterar la belleza tipográfica del manuscrito.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                      <div className="bg-amber-50 text-amber-600 p-2 rounded-lg mt-0.5 shrink-0"><CheckCircle2 size={16} /></div>
+                      <div>
+                        <h5 className="font-extrabold text-slate-800 text-sm">Copiar Nombre del Pasaje</h5>
+                        <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                          En la barra lateral derecha del editor tienes la lista completa de todos los pasajes. Puedes buscar pasajes rápidamente con el buscador y copiar su nombre exacto haciendo clic en cada uno de ellos, facilitando enormemente la creación manual de los enlaces.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                      <div className="bg-indigo-50 text-indigo-600 p-2 rounded-lg mt-0.5 shrink-0"><CheckCircle2 size={16} /></div>
+                      <div>
+                        <h5 className="font-extrabold text-slate-800 text-sm">Escritura Manual en Harlowe</h5>
+                        <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                          Puedes escribir enlaces en cualquier sitio con el formato oficial de Twine / Harlowe: <code>{"[[Texto del Enlace|Destino]]"}</code>, por ejemplo <code>{"[[Abrir el cofre misterioso|Sección 45]]"}</code> o <code>{"[[Volver al inicio|Inicio]]"}</code>.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'images' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <ImageIcon className="text-amber-500 w-5 h-5" /> Imágenes, Recursos y Rutas
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    Las ilustraciones son clave para el ambiente de tu aventura. Durante el desempaquetado del ePub, el motor localiza las imágenes y genera referencias seguras para ellas.
+                  </p>
+
+                  <div className="bg-amber-50 p-5 rounded-2xl border border-amber-100 text-xs text-slate-700 space-y-2">
+                    <h5 className="font-extrabold text-sm flex items-center gap-2">⚠️ Regla Importante de los Navegadores:</h5>
+                    <p className="leading-relaxed">
+                      El archivo HTML de salida que exportas desde ePub2Twine se ejecuta localmente en el navegador del jugador. Por cuestiones de seguridad informática, los navegadores impiden embeber archivos enteros pesados de forma interna en un único HTML independiente si son excesivos. Por tanto, las imágenes deben guardarse en una carpeta local junto a tu archivo.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
+                      <h5 className="font-bold text-slate-800 text-sm">1. La carpeta local de imágenes (Ej. img/)</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Por defecto, el sistema configura el prefijo masivo como <code>img/</code>. Al exportar el HTML interactivo, crea una carpeta llamada <code>img</code> al lado del HTML y coloca allí las ilustraciones de tu libro original.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
+                      <h5 className="font-bold text-slate-800 text-sm">2. Mappeo y Servidores Externos</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        En la pestaña <strong>Multimedia</strong> del editor central, puedes definir el prefijo globalmente para todas (por ejemplo, si subiste las ilustraciones a un servidor tuyo externo como <code>https://miweb.com/aventura/img/</code>). También puedes cambiar individualmente el nombre o la ruta concreta para cada una de las imágenes listadas.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'maps' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <Map className="text-amber-500 w-5 h-5 animate-pulse" /> El Sistema de Mapas de Cartografía
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    ePub2Twine revoluciona las partidas clásicas con un maravilloso sistema integrado de mapas dinámicos. El jugador arranca el juego con el visor de mapas apagado; los mapas solo se volverán disponibles cuando explore los puntos correctos en su andadura.
+                  </p>
+
+                  <div className="space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 1</span>
+                        <h5 className="font-bold text-slate-800 text-sm">Declarar un Mapa Activo</h5>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Busca el pasaje que contiene la silueta del mapa (ej. "Mapa de la Mazmorra"). Abre la pestaña de edición de dicho pasaje en el editor de la izquierda y haz clic en la opción <strong>"Marcar este pasaje como un mapa activo"</strong>. Esto añade una etiqueta interna <code>map</code> al pasaje para que funcione como cartel o visualizador cartográfico.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 2</span>
+                        <h5 className="font-bold text-slate-800 text-sm">Asignar Puntos de Descubrimiento / Entrega</h5>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        El jugador no dispone del mapa al iniciar. Debes elegir en qué lugares o párrafos de la historia se le hace entrega de él al lector. Entra en el pasaje concreto de entrega (por ejemplo, el párrafo "Enfrentamiento y Logro"), despliega el selector <strong>"Elegir qué mapa(s) descubiertos se entregan en este punto"</strong> y asocia el mapa correspondiente. Esto guardará las etiquetas de entrega de forma transparente en el pasaje.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className="bg-amber-100 text-amber-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full">PASO 3</span>
+                        <h5 className="font-bold text-slate-800 text-sm">Múltiples Mapas Dinámicos</h5>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Si tu aventura entrega múltiples planos de terreno a lo largo de la historia (ej. "Mapa de las Cloacas" y más tarde "Mapa de la Fortaleza"), el sistema se adapta automáticamente. Cuando el jugador pulsa <code>🗺️</code>, el visor presentará botones discretos para alternar con fluidez entre cada uno de los mapas descubiertos. El explorador puede probarlo y jugarlo secuencialmente.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'menu' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <Layout className="text-amber-500 w-5 h-5" /> Estructura y Funcionamiento del Menú Superior
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    Las obras exportadas por ePub2Twine integran una espectacular barra superior interactiva. Se adapta de forma inteligente tanto a grandes monitores de PC como a pequeñas pantallas táctiles de teléfonos celulares.
+                  </p>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
+                      <h5 className="font-extrabold text-slate-800 text-xs">📒 Menú de Opciones</h5>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Despliega u oculta de forma fluida el abanico de utilidades. Mantiene la interfaz de lectura libre de distracciones estéticas.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
+                      <h5 className="font-extrabold text-slate-800 text-xs">💾 Guardado / 📁 Carga</h5>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Permite grabar y recuperar de forma inmediata el estado completo de la andadura, la posición lectora e inventario de mapas. Usa el almacenamiento aislado del navegador.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
+                      <h5 className="font-extrabold text-slate-800 text-xs">🗺️ Visor Cartográfico</h5>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Este icono se ilumina en ámbar y vibra suavemente cuando descubres un mapa. Al pulsar para abrir, presenta una hermosa visualización del mapa con botones flotantes e interactivos.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
+                      <h5 className="font-extrabold text-slate-800 text-xs">🔄 Reinicio Seguro</h5>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Restablece todos los datos de juego almacenados y devuelve el flujo de lectura al párrafo inicial del librojuego.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'author_tips' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-slate-800 flex items-center gap-2">
+                    <Sparkles className="text-amber-500 w-5 h-5 animate-pulse" /> Consejos Útiles de Autor y Dudas Comunes
+                  </h4>
+                  
+                  <div className="space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
+                      <h5 className="font-bold text-slate-800 text-sm">¿Cómo persisten las partidas guardadas de mis testeos? (IFID Estable)</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Para que un navegador diferencie un juego de otro, utiliza un identificador de historia llamado <strong>IFID</strong>. Nuestro sistema calcula inteligentemente un IFID de almacenamiento en base al título de tu obra. Esto garantiza que cuando realices cambios en el editor y entres a previsualizar, tus datos guardados localmente persistan en lugar de borrarse en cada previsualización.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
+                      <h5 className="font-bold text-slate-800 text-sm">Personalización Visual Absoluta</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Puedes añadir cualquier regla CSS de forma masiva en la pestaña de <strong>Editor CSS</strong>. Dado que usamos Harlowe como formato de base, puedes rediseñar el fondo del texto, cambiar el tamaño, agregar degradados o rediseñar los botones para dar un toque artístico único a tu librojuego.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
+                      <h5 className="font-bold text-slate-800 text-sm">Uso Compartido</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Una vez descargado el HTML final, es 100% autoejecutable. Puedes subirlo a plataformas populares de videojuegos indie como <strong>itch.io</strong>, cargarlo en servidores personales o empaquetarlo en una App nativa para dispositivos celulares con sumas facilidades.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
+
+          {/* Footer */}
+          <div className="px-8 py-4 bg-slate-50 border-t border-slate-200/60 flex items-center justify-between text-slate-500 text-xs shrink-0">
+            <span>ePub2Twine v1.0.0 — El conversor definitivo de librojuegos</span>
+            <button 
+              onClick={() => setIsFaqOpen(false)}
+              className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold px-6 py-2 rounded-xl transition-all shadow-md cursor-pointer"
+            >
+              ¡Entendido, a crear!
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const resetToHome = () => {
     setStatus({ step: 'mode_selection', message: '' });
     setConversionMode(null);
@@ -270,10 +670,30 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-900">
         <div className="max-w-6xl w-full">
-          <header className="mb-12 text-center">
+          <header className="mb-12 text-center relative flex flex-col items-center">
+            <div className="absolute right-0 top-0 hidden md:block">
+              <button 
+                onClick={() => setIsFaqOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-amber-100/60 hover:border-amber-300 text-slate-700 hover:text-amber-900 rounded-2xl font-bold text-sm transition-all shadow-md border border-slate-200/80 cursor-pointer"
+              >
+                <HelpCircle className="w-5 h-5 text-amber-500" />
+                Guía & F.A.Q.
+              </button>
+            </div>
+            
             <div className="inline-flex p-3 bg-amber-100 rounded-2xl mb-4 shadow-sm"><Sparkles className="w-10 h-10 text-amber-600" /></div>
-            <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight">ePub2Twine</h1>
+            <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight animate-pulse">ePub2Twine</h1>
             <p className="text-slate-500 font-medium italic">Transforma tu ePub en una aventura interactiva</p>
+
+            <div className="mt-4 md:hidden">
+              <button 
+                onClick={() => setIsFaqOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-amber-100/60 text-slate-700 hover:text-amber-900 rounded-xl font-bold text-xs transition-all shadow-sm border border-slate-200 cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4 text-amber-500" />
+                Guía & F.A.Q.
+              </button>
+            </div>
           </header>
 
           <div className="grid md:grid-cols-3 gap-10">
@@ -354,7 +774,7 @@ const App: React.FC = () => {
                 {projects.length > 0 ? projects.sort((a,b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()).map(p => (
                   <div key={p.id} onClick={() => loadProject(p.id)} className="group bg-slate-50 p-5 rounded-2xl border border-transparent hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
                     <div className="overflow-hidden">
-                      <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-900 transition-colors">{p.name}</p>
+                      <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-950 transition-colors">{p.name}</p>
                       <div className="flex items-center gap-2 mt-2">
                         <span className={`text-[10px] uppercase font-black px-1.5 py-0.5 rounded ${p.mode === 'pages' ? 'bg-amber-200 text-amber-700' : 'bg-indigo-200 text-indigo-700'}`}>
                           {p.mode}
@@ -378,6 +798,7 @@ const App: React.FC = () => {
             </div>
           </div>
         </div>
+        {renderFaqModal()}
       </div>
     );
   }
@@ -418,6 +839,12 @@ const App: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setIsFaqOpen(true)}
+            className="p-2 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-amber-800 transition-all flex items-center gap-1.5 px-3 py-2 text-xs font-semibold"
+          >
+            <HelpCircle className="w-4 h-4 text-amber-500" /> Guía & F.A.Q.
+          </button>
           <button onClick={handleExport} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
             <Download className="w-4 h-4" /> Exportar HTML
           </button>
@@ -561,25 +988,113 @@ const App: React.FC = () => {
                           />
                         </div>
                         <div className="flex items-center gap-1">
-                          <button 
-                            onClick={() => {
-                              const isMap = p.tags?.includes('map');
-                              const newTags = isMap
-                                ? p.tags.filter(t => t !== 'map')
-                                : [...(p.tags || []), 'map'];
-                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
-                              setEpubData({ ...epubData!, passages: newPassages });
-                            }}
-                            title={p.tags?.includes('map') ? "Desmarcar como Mapa" : "Marcar como Mapa"}
-                            className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold ${
-                              p.tags?.includes('map') 
-                                ? 'bg-amber-100 text-amber-800 border border-amber-300 shadow-sm' 
-                                : 'text-slate-400 hover:text-amber-600 hover:bg-slate-100 border border-transparent'
-                            }`}
-                          >
-                            <span>🗺️</span>
-                            <span className="hidden sm:inline">{p.tags?.includes('map') ? 'Es Mapa' : 'Marcar Mapa'}</span>
-                          </button>
+                          {(() => {
+                            const isMap = p.tags?.includes('map');
+                            const linkedMaps = p.tags?.filter(t => t.startsWith('maplnk-')).map(t => decodeURIComponent(t.substring(7))) || [];
+                            
+                            if (isMap) {
+                              return (
+                                <button 
+                                  onClick={() => {
+                                    const newTags = p.tags.filter(t => t !== 'map');
+                                    const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                    setEpubData({ ...epubData!, passages: newPassages });
+                                  }}
+                                  title="Este pasaje es un Mapa. Haz clic para desmarcar."
+                                  className="px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 shadow-sm hover:bg-amber-200"
+                                >
+                                  <span>🗺️ Es Mapa</span>
+                                </button>
+                              );
+                            }
+
+                            const isDropdownOpen = activeMapDropdown === p.id;
+
+                            return (
+                              <div className="relative flex items-center gap-2 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
+                                <button 
+                                  onClick={() => {
+                                    const cleanTags = (p.tags || []).filter(t => !t.startsWith('maplnk-'));
+                                    const newTags = [...cleanTags, 'map'];
+                                    const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                    setEpubData({ ...epubData!, passages: newPassages });
+                                  }}
+                                  title="Marcar este pasaje como un mapa activo (contiene el mapa)"
+                                  className="text-slate-500 hover:text-amber-800 text-xs font-bold transition-colors flex items-center gap-1"
+                                >
+                                  <span>🗺️</span>
+                                  <span className="hidden sm:inline">Definir Mapa</span>
+                                </button>
+
+                                <div className="h-4 w-px bg-slate-300"></div>
+
+                                <div className="relative text-xs">
+                                  <button
+                                    onClick={() => setActiveMapDropdown(isDropdownOpen ? null : p.id)}
+                                    className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-amber-700 cursor-pointer flex items-center gap-1"
+                                    title="Elegir qué mapa(s) descubiertos se entregan en este punto"
+                                  >
+                                    <span className="font-bold text-slate-400">Entrega:</span>
+                                    <span className="max-w-[100px] truncate">
+                                      {linkedMaps.length === 0 
+                                        ? 'Nada' 
+                                        : linkedMaps.length === 1 
+                                          ? linkedMaps[0] 
+                                          : `${linkedMaps.length} Mapas`}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400">▼</span>
+                                  </button>
+
+                                  {isDropdownOpen && (
+                                    <>
+                                      <div 
+                                        className="fixed inset-0 z-40 bg-transparent" 
+                                        onClick={() => setActiveMapDropdown(null)}
+                                      />
+                                      <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 max-h-60 overflow-y-auto">
+                                        <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">Entregar Mapas:</div>
+                                        {mapPassages.length === 0 ? (
+                                          <div className="text-slate-400 text-xs py-1 italic">No hay pasajes marcados como mapa.</div>
+                                        ) : (
+                                          <div className="flex flex-col gap-1.5">
+                                            {mapPassages.map(mp => {
+                                              const isChecked = linkedMaps.includes(mp.name);
+                                              return (
+                                                <label 
+                                                  key={mp.id} 
+                                                  className="flex items-center gap-2 text-xs font-medium text-slate-700 hover:bg-slate-50 p-1.5 rounded-lg cursor-pointer transition-all"
+                                                >
+                                                  <input 
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => {
+                                                      const otherTags = (p.tags || []).filter(t => !t.startsWith('maplnk-'));
+                                                      let newLinkedMaps;
+                                                      if (isChecked) {
+                                                        newLinkedMaps = linkedMaps.filter(m => m !== mp.name);
+                                                      } else {
+                                                        newLinkedMaps = [...linkedMaps, mp.name];
+                                                      }
+                                                      const newMapLnkTags = newLinkedMaps.map(m => `maplnk-${encodeURIComponent(m)}`);
+                                                      const newTags = [...otherTags, ...newMapLnkTags];
+                                                      const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                                      setEpubData({ ...epubData!, passages: newPassages });
+                                                    }}
+                                                    className="rounded text-amber-600 focus:ring-amber-500 border-slate-300"
+                                                  />
+                                                  <span className="truncate">{mp.name}</span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           <button 
                             onClick={() => setPreviewPassage(p.name)} 
@@ -778,6 +1293,8 @@ const App: React.FC = () => {
           )}
         </main>
       </div>
+      {renderFaqModal()}
+      {renderEmptyPassagesModal()}
     </div>
   );
 };
