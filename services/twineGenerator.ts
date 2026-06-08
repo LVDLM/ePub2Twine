@@ -564,6 +564,7 @@ ${customCss}
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
       <div class="menu-btn" id="map-menu-btn" onclick="Engine.openMapListModal()" title="Mapas" style="display: none;">🗺️</div>
+      <div class="menu-btn" id="item-menu-btn" onclick="Engine.openItemListModal()" title="Objetos" style="display: none;">🎒</div>
       <div class="menu-btn" onclick="Engine.restart()" title="Reiniciar">🔄</div>
       <div class="menu-btn" onclick="location.href='../'" title="Biblioteca">📚</div>
     </div>
@@ -581,6 +582,13 @@ ${customCss}
     <div class="mapa-content" onclick="event.stopPropagation()">
       <span class="mapa-close" onclick="Engine.closeMap()">&times;</span>
       <div id="mapa-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-item" class="mapa-modal" onclick="Engine.closeItem()">
+    <div class="mapa-content" onclick="event.stopPropagation()">
+      <span class="mapa-close" onclick="Engine.closeItem()">&times;</span>
+      <div id="item-body"></div>
     </div>
   </div>
 
@@ -604,6 +612,7 @@ ${passageElements}
 const Engine = {
     history: [],
     savedMaps: [],
+    savedItems: [],
     footnotes: ${JSON.stringify(footnotes)},
     pendingDialogResolver: null,
 
@@ -641,16 +650,19 @@ const Engine = {
     },
 
     init() {
-        // Cargar mapas guardados o inicializar
+        // Cargar mapas y objetos guardados o inicializar
         this.savedMaps = [];
+        this.savedItems = [];
         try {
             const saved = JSON.parse(localStorage.getItem('epub2twine_save_${ifid}'));
-            if (saved && saved.savedMaps) {
-                this.savedMaps = saved.savedMaps;
+            if (saved) {
+                if (saved.savedMaps) this.savedMaps = saved.savedMaps;
+                if (saved.savedItems) this.savedItems = saved.savedItems;
             }
         } catch(e) {}
 
         this.updateMapButtonVisibility();
+        this.updateItemButtonVisibility();
 
         const data = document.querySelector('tw-storydata');
         const startPassageOverride = data.getAttribute('data-start-passage');
@@ -780,6 +792,103 @@ const Engine = {
         document.getElementById('modal-mapa').style.display = 'none';
     },
 
+    updateItemButtonVisibility() {
+        const btn = document.getElementById('item-menu-btn');
+        if (!btn) return;
+        if (this.savedItems && this.savedItems.length > 0) {
+            btn.style.display = 'inline-flex';
+        } else {
+            btn.style.display = 'none';
+        }
+    },
+
+    saveItem(name) {
+        let list;
+        if (typeof name === 'string') {
+            list = name.split('|||');
+        } else {
+            list = Array.isArray(name) ? name : [name];
+        }
+        let addedCount = 0;
+        list.forEach(item => {
+            if (item && !this.savedItems.includes(item)) {
+                this.savedItems.push(item);
+                addedCount++;
+            }
+        });
+        // Auto-guardado
+        try {
+            localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ 
+                current: this.history[this.history.length-1],
+                savedMaps: this.savedMaps,
+                savedItems: this.savedItems
+            }));
+        } catch(e) {}
+        
+        const banner = document.getElementById('save-item-banner-container');
+        if (banner) {
+            banner.innerHTML = addedCount === 1 
+                ? '<span>🎒 ¡Objeto guardado en tu inventario!</span>'
+                : '<span>🎒 ¡Objetos guardados en tu inventario!</span>';
+            setTimeout(() => {
+                banner.style.display = 'none';
+            }, 3000);
+        }
+        this.updateItemButtonVisibility();
+        this.showAlert(
+            "¡Objeto Obtenido!", 
+            addedCount === 1 
+                ? "Has guardado un nuevo objeto en tu inventario. Pulsa Aceptar para inspeccionarlo." 
+                : "Has guardado nuevos objetos en tu inventario. Pulsa Aceptar para inspeccionarlos."
+        ).then(() => {
+            this.openItemListModal();
+        });
+    },
+
+    openItemListModal() {
+        if (!this.savedItems || this.savedItems.length === 0) return;
+        this.viewItemIndex(0);
+    },
+
+    viewItemIndex(index) {
+        if (!this.savedItems || this.savedItems.length === 0) return;
+        
+        // Ciclado de páginas (wrap around)
+        if (index < 0) {
+            index = this.savedItems.length - 1;
+        } else if (index >= this.savedItems.length) {
+            index = 0;
+        }
+
+        const name = this.savedItems[index];
+        const data = document.querySelector('tw-storydata');
+        const passages = Array.from(data.querySelectorAll('tw-passagedata'));
+        const passage = passages.find(p => p.getAttribute('name') === name);
+        if (!passage) return;
+        
+        let html = '';
+        if (this.savedItems.length > 1) {
+            // Botones en los laterales (efecto páginas de libro)
+            html += '<button class="map-side-btn left" onclick="Engine.viewItemIndex(' + (index - 1) + ')" title="Objeto anterior">◀</button>';
+            html += '<button class="map-side-btn right" onclick="Engine.viewItemIndex(' + (index + 1) + ')" title="Siguiente objeto">▶</button>';
+            
+            // Indicador de Paginación Superior
+            html += '<div style="display:flex; justify-content:center; margin-bottom:15px;">';
+            html += '  <span style="background-color:rgba(109, 68, 35, 0.1); color:#6d4423; font-weight:bold; font-size:0.85em; padding:4px 12px; border-radius:12px; font-family:\\'Trirong\\', serif; letter-spacing: 0.5px;">🎒 ' + (index + 1) + ' / ' + this.savedItems.length + '</span>';
+            html += '</div>';
+        }
+        
+        html += '<h3 style="font-family:\\'Trirong\\', serif; color:#6d4423; margin-top:0; border-bottom:1px solid rgba(109,68,35,0.1); padding-bottom:10px; text-align:center;">' + name + '</h3>';
+        html += '<div style="margin-top:15px; font-family:\\'Trirong\\', serif; color:#2c1e16; line-height:1.6;">' + this.processPassageText(passage.textContent) + '</div>';
+        
+        document.getElementById('item-body').innerHTML = html;
+        document.getElementById('modal-item').style.display = 'flex';
+    },
+
+    closeItem() {
+        document.getElementById('modal-item').style.display = 'none';
+    },
+
     processPassageText(raw) {
         // Enlaces de Twine
         raw = raw.replace(/\\[\\[(.*?)\\]\\]/g, (m, inner) => {
@@ -787,7 +896,7 @@ const Engine = {
             if (inner.indexOf('|') !== -1) [text, target] = inner.split('|');
             else if (inner.indexOf('->') !== -1) [text, target] = inner.split('->');
             else { text = inner; target = inner; }
-            return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\'); Engine.closeMap();">' + text.trim() + '</tw-link>';
+            return '<tw-link onclick="Engine.goTo(\\'' + target.trim().replace(/'/g, "\\\\'") + '\\'); Engine.closeMap(); Engine.closeItem();">' + text.trim() + '</tw-link>';
         });
 
         // Notas al pie
@@ -844,7 +953,38 @@ const Engine = {
                     '</div>';
         }
 
-        const processedHtml = bHtml + this.processPassageText(raw);
+        const isItemPassage = tagsList.includes('item');
+        const deliveredItems = tagsList
+            .filter(t => t.startsWith('itemlnk-'))
+            .map(t => decodeURIComponent(t.substring(8)))
+            .filter(Boolean);
+
+        const unsavedDeliveredItems = deliveredItems.filter(iName => !this.savedItems.includes(iName));
+
+        let itemBHtml = '';
+        if (unsavedDeliveredItems.length > 0) {
+            if (unsavedDeliveredItems.length === 1) {
+                const targetItemName = unsavedDeliveredItems[0];
+                itemBHtml = '<div class="save-map-banner" id="save-item-banner-container">' + 
+                        '<span>🎒 Has obtenido el objeto: <strong>' + targetItemName + '</strong>.</span>' +
+                        '<button class="save-map-btn" onclick="Engine.saveItem(\\'' + targetItemName.replace(/'/g, "\\\\'") + '\\')">🎒 Guardar en Inventario</button>' +
+                        '</div>';
+            } else {
+                const arg = unsavedDeliveredItems.map(i => i.replace(/'/g, "\\\\'")).join('|||');
+                const itemsTitleList = unsavedDeliveredItems.join(', ');
+                itemBHtml = '<div class="save-map-banner" id="save-item-banner-container">' + 
+                        '<span>🎒 Has obtenido nuevos objetos: <strong>' + itemsTitleList + '</strong>.</span>' +
+                        '<button class="save-map-btn" onclick="Engine.saveItem(\\'' + arg + '\\')">🎒 Guardar en Inventario</button>' +
+                        '</div>';
+            }
+        } else if (isItemPassage && !this.savedItems.includes(name)) {
+            itemBHtml = '<div class="save-map-banner" id="save-item-banner-container">' + 
+                    '<span>🎒 Has obtenido un nuevo objeto: <strong>' + name + '</strong>.</span>' +
+                    '<button class="save-map-btn" onclick="Engine.saveItem(\\'' + name.replace(/'/g, "\\\\'") + '\\')">🎒 Guardar en Inventario</button>' +
+                    '</div>';
+        }
+
+        const processedHtml = bHtml + itemBHtml + this.processPassageText(raw);
         const container = document.getElementById('passage-container');
         container.innerHTML = '<tw-passage>' + processedHtml + '</tw-passage>';
         window.scrollTo(0,0);
@@ -853,7 +993,8 @@ const Engine = {
     save() {
         localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ 
             current: this.history[this.history.length-1],
-            savedMaps: this.savedMaps
+            savedMaps: this.savedMaps,
+            savedItems: this.savedItems
         }));
         this.showAlert("Partida Guardada", "Tu progreso actual ha sido guardado de forma segura en tu navegador.");
     },
@@ -862,7 +1003,9 @@ const Engine = {
         const saved = JSON.parse(localStorage.getItem('epub2twine_save_${ifid}'));
         if (saved) {
             this.savedMaps = saved.savedMaps || [];
+            this.savedItems = saved.savedItems || [];
             this.updateMapButtonVisibility();
+            this.updateItemButtonVisibility();
             this.goTo(saved.current);
         }
     },
@@ -878,7 +1021,10 @@ const Engine = {
                 try {
                     localStorage.removeItem('epub2twine_save_${ifid}');
                 } catch(e) {}
-                location.reload();
+                this.savedMaps = [];
+                this.savedItems = [];
+                this.history = [];
+                this.init();
             }
         });
     }

@@ -50,6 +50,7 @@ const App: React.FC = () => {
   const [previewPassage, setPreviewPassage] = useState<string | null>(null);
   const [bulkPrefix, setBulkPrefix] = useState('img/');
   const [activeMapDropdown, setActiveMapDropdown] = useState<number | null>(null);
+  const [activeItemDropdown, setActiveItemDropdown] = useState<number | null>(null);
   const [isFaqOpen, setIsFaqOpen] = useState(false);
   const [faqTab, setFaqTab] = useState<'import' | 'links' | 'images' | 'maps' | 'menu' | 'author_tips'>('import');
   const [emptyPassagesInfo, setEmptyPassagesInfo] = useState<{ count: number, originalPassages: any[] } | null>(null);
@@ -66,6 +67,11 @@ const App: React.FC = () => {
   const mapPassages = useMemo(() => {
     if (!epubData) return [];
     return epubData.passages.filter(p => p.tags?.includes('map') && p.name);
+  }, [epubData]);
+
+  const itemPassages = useMemo(() => {
+    if (!epubData) return [];
+    return epubData.passages.filter(p => p.tags?.includes('item') && p.name);
   }, [epubData]);
 
   // Cargar lista de proyectos al inicio
@@ -987,7 +993,7 @@ const App: React.FC = () => {
                             placeholder="Nombre del pasaje..."
                           />
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {(() => {
                             const isMap = p.tags?.includes('map');
                             const linkedMaps = p.tags?.filter(t => t.startsWith('maplnk-')).map(t => decodeURIComponent(t.substring(7))) || [];
@@ -1008,10 +1014,10 @@ const App: React.FC = () => {
                               );
                             }
 
-                            const isDropdownOpen = activeMapDropdown === p.id;
+                            const isMapDropdownOpen = activeMapDropdown === p.id;
 
                             return (
-                              <div className="relative flex items-center gap-2 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
+                              <div className="relative flex items-center gap-1.5 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
                                 <button 
                                   onClick={() => {
                                     const cleanTags = (p.tags || []).filter(t => !t.startsWith('maplnk-'));
@@ -1023,29 +1029,32 @@ const App: React.FC = () => {
                                   className="text-slate-500 hover:text-amber-800 text-xs font-bold transition-colors flex items-center gap-1"
                                 >
                                   <span>🗺️</span>
-                                  <span className="hidden sm:inline">Definir Mapa</span>
+                                  <span className="hidden lg:inline">Definir Mapa</span>
                                 </button>
 
                                 <div className="h-4 w-px bg-slate-300"></div>
 
                                 <div className="relative text-xs">
                                   <button
-                                    onClick={() => setActiveMapDropdown(isDropdownOpen ? null : p.id)}
+                                    onClick={() => {
+                                      setActiveMapDropdown(isMapDropdownOpen ? null : p.id);
+                                      setActiveItemDropdown(null);
+                                    }}
                                     className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-amber-700 cursor-pointer flex items-center gap-1"
                                     title="Elegir qué mapa(s) descubiertos se entregan en este punto"
                                   >
                                     <span className="font-bold text-slate-400">Entrega:</span>
-                                    <span className="max-w-[100px] truncate">
+                                    <span className="max-w-[80px] truncate">
                                       {linkedMaps.length === 0 
                                         ? 'Nada' 
                                         : linkedMaps.length === 1 
                                           ? linkedMaps[0] 
-                                          : `${linkedMaps.length} Mapas`}
+                                          : `${linkedMaps.length} Maps`}
                                     </span>
                                     <span className="text-[9px] text-slate-400">▼</span>
                                   </button>
 
-                                  {isDropdownOpen && (
+                                  {isMapDropdownOpen && (
                                     <>
                                       <div 
                                         className="fixed inset-0 z-40 bg-transparent" 
@@ -1083,6 +1092,117 @@ const App: React.FC = () => {
                                                     className="rounded text-amber-600 focus:ring-amber-500 border-slate-300"
                                                   />
                                                   <span className="truncate">{mp.name}</span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          {(() => {
+                            const isItem = p.tags?.includes('item');
+                            const linkedItems = p.tags?.filter(t => t.startsWith('itemlnk-')).map(t => decodeURIComponent(t.substring(8))) || [];
+                            
+                            if (isItem) {
+                              return (
+                                <button 
+                                  onClick={() => {
+                                    const newTags = p.tags.filter(t => t !== 'item');
+                                    const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                    setEpubData({ ...epubData!, passages: newPassages });
+                                  }}
+                                  title="Este pasaje es un Objeto. Haz clic para desmarcar."
+                                  className="px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold bg-yellow-100 text-yellow-800 border border-yellow-300 shadow-sm hover:bg-yellow-200"
+                                >
+                                  <span>🎒 Es Objeto</span>
+                                </button>
+                              );
+                            }
+
+                            const isItemDropdownOpen = activeItemDropdown === p.id;
+
+                            return (
+                              <div className="relative flex items-center gap-1.5 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
+                                <button 
+                                  onClick={() => {
+                                    const cleanTags = (p.tags || []).filter(t => !t.startsWith('itemlnk-'));
+                                    const newTags = [...cleanTags, 'item'];
+                                    const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                    setEpubData({ ...epubData!, passages: newPassages });
+                                  }}
+                                  title="Marcar este pasaje como un objeto activo (contiene descripción/imagen)"
+                                  className="text-slate-500 hover:text-yellow-800 text-xs font-bold transition-colors flex items-center gap-1"
+                                >
+                                  <span>🎒</span>
+                                  <span className="hidden lg:inline">Definir Objeto</span>
+                                </button>
+
+                                <div className="h-4 w-px bg-slate-300"></div>
+
+                                <div className="relative text-xs">
+                                  <button
+                                    onClick={() => {
+                                      setActiveItemDropdown(isItemDropdownOpen ? null : p.id);
+                                      setActiveMapDropdown(null);
+                                    }}
+                                    className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-yellow-700 cursor-pointer flex items-center gap-1"
+                                    title="Elegir qué objeto(s) se entregan en este punto"
+                                  >
+                                    <span className="font-bold text-slate-400">Entrega:</span>
+                                    <span className="max-w-[80px] truncate">
+                                      {linkedItems.length === 0 
+                                        ? 'Nada' 
+                                        : linkedItems.length === 1 
+                                          ? linkedItems[0] 
+                                          : `${linkedItems.length} Objetos`}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400">▼</span>
+                                  </button>
+
+                                  {isItemDropdownOpen && (
+                                    <>
+                                      <div 
+                                        className="fixed inset-0 z-40 bg-transparent" 
+                                        onClick={() => setActiveItemDropdown(null)}
+                                      />
+                                      <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 max-h-60 overflow-y-auto">
+                                        <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">Entregar Objetos:</div>
+                                        {itemPassages.length === 0 ? (
+                                          <div className="text-slate-400 text-xs py-1 italic">No hay pasajes marcados como objeto.</div>
+                                        ) : (
+                                          <div className="flex flex-col gap-1.5">
+                                            {itemPassages.map(ip => {
+                                              const isChecked = linkedItems.includes(ip.name);
+                                              return (
+                                                <label 
+                                                  key={ip.id} 
+                                                  className="flex items-center gap-2 text-xs font-medium text-slate-700 hover:bg-slate-50 p-1.5 rounded-lg cursor-pointer transition-all"
+                                                >
+                                                  <input 
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => {
+                                                      const otherTags = (p.tags || []).filter(t => !t.startsWith('itemlnk-'));
+                                                      let newLinkedItems;
+                                                      if (isChecked) {
+                                                        newLinkedItems = linkedItems.filter(i => i !== ip.name);
+                                                      } else {
+                                                        newLinkedItems = [...linkedItems, ip.name];
+                                                      }
+                                                      const newItemLnkTags = newLinkedItems.map(i => `itemlnk-${encodeURIComponent(i)}`);
+                                                      const newTags = [...otherTags, ...newItemLnkTags];
+                                                      const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                                      setEpubData({ ...epubData!, passages: newPassages });
+                                                    }}
+                                                    className="rounded text-yellow-600 focus:ring-yellow-500 border-slate-300"
+                                                  />
+                                                  <span className="truncate">{ip.name}</span>
                                                 </label>
                                               );
                                             })}
