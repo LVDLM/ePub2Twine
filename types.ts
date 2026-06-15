@@ -26,6 +26,8 @@ export interface AppConfig {
     useMenu: boolean;
     useSaveSystem: boolean;
   };
+  bgAudio?: string; // Ruta al sonido/música de fondo global (ej: sonidos/musica_fondo.mp3)
+  useAudio?: boolean; // Activar el motor de audio en el juego generado
 }
 
 export interface ProcessingStatus {

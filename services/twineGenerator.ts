@@ -34,7 +34,43 @@ tw-sidebar tw-icon { display: none !important; }
   box-shadow: 0 2px 4px rgba(0,0,0,0.2);
 }
 .menu-btn:hover { background-color: #f0d756 !important; transform: translateY(-1px); }
-.menu-items { display: flex; flex-direction: row; align-items: center; transition: opacity 0.3s; }
+#menu-items {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  overflow: hidden !important;
+  max-width: 0 !important;
+  opacity: 0 !important;
+  transition: max-width 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease-in-out !important;
+  white-space: nowrap !important;
+}
+#menu-items.open {
+  max-width: 600px !important;
+  opacity: 1 !important;
+  margin-left: 10px !important;
+}
+#menu-items .menu-btn {
+  transform: translateX(-20px);
+  opacity: 0;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease-in-out;
+}
+#menu-items.open .menu-btn {
+  transform: translateX(0);
+  opacity: 1;
+}
+#menu-items.open .menu-btn:nth-child(1) { transition-delay: 0.04s; }
+#menu-items.open .menu-btn:nth-child(2) { transition-delay: 0.08s; }
+#menu-items.open .menu-btn:nth-child(3) { transition-delay: 0.12s; }
+#menu-items.open .menu-btn:nth-child(4) { transition-delay: 0.16s; }
+#menu-items.open .menu-btn:nth-child(5) { transition-delay: 0.20s; }
+#menu-items.open .menu-btn:nth-child(6) { transition-delay: 0.24s; }
+#audio-toggle-btn {
+  position: fixed !important;
+  top: 6px !important;
+  right: 15px !important;
+  z-index: 10100 !important;
+  margin: 0 !important;
+}
 
 /* Dialogos y Alertas del Motor */
 .engine-dialog-modal {
@@ -502,7 +538,9 @@ function escapeForTwine(text: string) {
 
 export function generateTwineHtml(data: EpubContent, config: AppConfig, startPassageName?: string): string {
   const { title, passages, footnotes } = data;
-  const { theme, customCss, imageMappings, features } = config;
+  const { theme, customCss, imageMappings } = config;
+  const features = config.features || { useMenu: true, useSaveSystem: true };
+  const useMenu = !config.features || config.features.useMenu !== false;
   // Generar un IFID estable basado en el título para que el localStorage sea persistente entre previsualizaciones del editor
   const getStableHash = (str: string) => {
     let hash = 0;
@@ -557,10 +595,10 @@ ${customCss}
 </head>
 <body>
 <tw-story>
-  ${features.useMenu ? `
+  ${useMenu ? `
   <tw-sidebar id="main-sidebar">
     <div class="menu-btn" id="menu-toggle-btn" onclick="Engine.toggleMenu()" title="Menú">📒</div>
-    <div id="menu-items" style="display: none">
+    <div id="menu-items">
       <div class="menu-btn" onclick="Engine.save()" title="Guardar">💾</div>
       <div class="menu-btn" onclick="Engine.load()" title="Cargar">📁</div>
       <div class="menu-btn" id="map-menu-btn" onclick="Engine.openMapListModal()" title="Mapas" style="display: none;">🗺️</div>
@@ -569,6 +607,9 @@ ${customCss}
       <div class="menu-btn" onclick="location.href='../'" title="Biblioteca">📚</div>
     </div>
   </tw-sidebar>` : ''}
+  ${config.useAudio !== false ? `
+  <div class="menu-btn" id="audio-toggle-btn" onclick="Engine.toggleMute()" title="Silenciar/Activar Sonido">🔊</div>
+  ` : ''}
   <div id="passage-container"></div>
 
   <div id="modal-nota" class="nota-modal" onclick="Engine.closeNote()">
@@ -615,6 +656,141 @@ const Engine = {
     savedItems: [],
     footnotes: ${JSON.stringify(footnotes)},
     pendingDialogResolver: null,
+    isMuted: false,
+    bgMusic: null,
+    currentPassageLoop: null,
+    currentPassageLoopPath: '',
+    globalBgPath: ${JSON.stringify(config.bgAudio || '')},
+    audioEnabled: ${config.useAudio !== false ? 'true' : 'false'},
+
+    initAudio() {
+        if (!this.audioEnabled) return;
+        try {
+            this.isMuted = localStorage.getItem('epub2twine_audio_muted') === 'true';
+        } catch (e) {
+            this.isMuted = false;
+        }
+        this.updateAudioButton();
+
+        if (this.globalBgPath) {
+            this.bgMusic = new Audio(this.globalBgPath);
+            this.bgMusic.loop = true;
+            if (!this.isMuted) {
+                this.playAudioGracefully(this.bgMusic);
+            }
+        }
+
+        const resumeOnEvent = () => {
+            this.resumeAudioContext();
+            document.removeEventListener('click', resumeOnEvent);
+            document.removeEventListener('keydown', resumeOnEvent);
+        };
+        document.addEventListener('click', resumeOnEvent);
+        document.addEventListener('keydown', resumeOnEvent);
+    },
+
+    toggleMute() {
+        this.isMuted = !this.isMuted;
+        try {
+            localStorage.setItem('epub2twine_audio_muted', this.isMuted ? 'true' : 'false');
+        } catch (e) {}
+        this.updateAudioButton();
+
+        if (this.isMuted) {
+            if (this.bgMusic) this.bgMusic.pause();
+            if (this.currentPassageLoop) this.currentPassageLoop.pause();
+        } else {
+            this.resumeAudioContext();
+        }
+    },
+
+    updateAudioButton() {
+        const btn = document.getElementById('audio-toggle-btn');
+        if (btn) {
+            btn.innerHTML = this.isMuted ? '🔇' : '🔊';
+            btn.title = this.isMuted ? 'Activar sonido' : 'Silenciar sonido';
+        }
+    },
+
+    playAudioGracefully(audioElement) {
+        if (this.isMuted || !audioElement) return;
+        audioElement.play().catch(e => {
+            console.log("Play preventivo: esperando interacción de usuario.");
+        });
+    },
+
+    resumeAudioContext() {
+        if (this.isMuted || !this.audioEnabled) return;
+        if (this.currentPassageLoop) {
+            this.currentPassageLoop.play().catch(()=>{});
+        } else if (this.bgMusic) {
+            this.bgMusic.play().catch(()=>{});
+        }
+    },
+
+    handlePassageAudio(tagsList) {
+        if (!this.audioEnabled) return;
+
+        const loopTag = tagsList.find(t => t.startsWith('sndloop-'));
+        const sfxTag = tagsList.find(t => t.startsWith('sndsfx-'));
+
+        const loopPath = loopTag ? decodeURIComponent(loopTag.substring(8)) : '';
+        const sfxPath = sfxTag ? decodeURIComponent(sfxTag.substring(7)) : '';
+
+        // 1. Música en loop específica para este pasaje
+        if (loopPath) {
+            // Pausar música de fondo general si existe
+            if (this.bgMusic) this.bgMusic.pause();
+
+            if (this.currentPassageLoopPath !== loopPath) {
+                if (this.currentPassageLoop) {
+                    this.currentPassageLoop.pause();
+                }
+                this.currentPassageLoop = new Audio(loopPath);
+                this.currentPassageLoop.loop = true;
+                this.currentPassageLoopPath = loopPath;
+                this.playAudioGracefully(this.currentPassageLoop);
+            } else {
+                this.playAudioGracefully(this.currentPassageLoop);
+            }
+        } else {
+            // Detener bucles de párrafo, volver al general si aplica
+            if (this.currentPassageLoop) {
+                this.currentPassageLoop.pause();
+                this.currentPassageLoop = null;
+                this.currentPassageLoopPath = '';
+            }
+            if (this.bgMusic && !this.isMuted) {
+                this.playAudioGracefully(this.bgMusic);
+            }
+        }
+
+        // 2. Efecto de sonido (SFX) o pista de un disparo
+        if (sfxPath) {
+            const sfx = new Audio(sfxPath);
+            const currentPlayingMusic = this.currentPassageLoop || this.bgMusic;
+            let musicWasPlaying = false;
+
+            if (currentPlayingMusic && !currentPlayingMusic.paused) {
+                musicWasPlaying = true;
+                currentPlayingMusic.pause();
+            }
+
+            sfx.onended = () => {
+                if (musicWasPlaying && !this.isMuted && currentPlayingMusic) {
+                    this.playAudioGracefully(currentPlayingMusic);
+                }
+            };
+
+            if (!this.isMuted) {
+                sfx.play().catch(e => {
+                    if (musicWasPlaying && currentPlayingMusic) {
+                        this.playAudioGracefully(currentPlayingMusic);
+                    }
+                });
+            }
+        }
+    },
 
     showAlert(title, message) {
         return new Promise((resolve) => {
@@ -650,6 +826,7 @@ const Engine = {
     },
 
     init() {
+        this.initAudio();
         // Cargar mapas y objetos guardados o inicializar
         this.savedMaps = [];
         this.savedItems = [];
@@ -677,11 +854,11 @@ const Engine = {
     toggleMenu() {
         const items = document.getElementById('menu-items');
         const toggleBtn = document.getElementById('menu-toggle-btn');
-        if (items.style.display === 'none') {
-            items.style.display = 'flex';
+        if (!items) return;
+        items.classList.toggle('open');
+        if (items.classList.contains('open')) {
             if (toggleBtn) toggleBtn.innerHTML = '📖';
         } else {
-            items.style.display = 'none';
             if (toggleBtn) toggleBtn.innerHTML = '📒';
         }
     },
@@ -921,6 +1098,8 @@ const Engine = {
         let raw = passage.textContent;
         const tags = passage.getAttribute('tags') || '';
         const tagsList = tags.split(' ');
+        
+        this.handlePassageAudio(tagsList);
         
         const isMapPassage = tagsList.includes('map');
         const deliveredMaps = tagsList

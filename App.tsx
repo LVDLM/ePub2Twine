@@ -5,7 +5,7 @@ import {
   ImageIcon, Play, Edit3, 
   Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
-  HelpCircle, Map, CheckCircle2
+  HelpCircle, Map, CheckCircle2, Music
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -36,6 +36,41 @@ interface ProjectMetadata {
   mode: ConversionMode;
 }
 
+function migratePassagesCharacteristics(passages: TwinePassage[]): TwinePassage[] {
+  if (!Array.isArray(passages)) return passages;
+  return passages.map(p => {
+    if (p.name === "Características" && p.content) {
+      if (p.content.includes("🔊") || p.content.includes("🔇") || p.content.includes("silencia los sonidos")) {
+        return p;
+      }
+      
+      // Intentamos con regex robusta para <li> coincidiendo con Abre el menú superior.
+      const hasBulletMatch = /<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>/i.test(p.content);
+      if (hasBulletMatch) {
+         return {
+           ...p,
+           content: p.content.replace(
+             /(<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>)/i,
+             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
+           )
+         };
+      }
+      
+      // Fallback simple por si cambia el formato pero conserva el texto informativo
+      if (p.content.includes("Abre el menú superior")) {
+         return {
+           ...p,
+           content: p.content.replace(
+             /([✏️📒]?\s*Abre\s*el\s*menú\s*superior\s*\.?)/i,
+             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
+           )
+         };
+      }
+    }
+    return p;
+  });
+}
+
 const App: React.FC = () => {
   const [status, setStatus] = useState<ProcessingStatus>({ step: 'mode_selection', message: '' });
   const [epubData, setEpubData] = useState<EpubContent | null>(null);
@@ -52,8 +87,9 @@ const App: React.FC = () => {
   const [bulkPrefix, setBulkPrefix] = useState('img/');
   const [activeMapDropdown, setActiveMapDropdown] = useState<number | null>(null);
   const [activeItemDropdown, setActiveItemDropdown] = useState<number | null>(null);
+  const [activeAudioDropdown, setActiveAudioDropdown] = useState<number | null>(null);
   const [isFaqOpen, setIsFaqOpen] = useState(false);
-  const [faqTab, setFaqTab] = useState<'import' | 'links' | 'images' | 'maps' | 'menu' | 'author_tips'>('import');
+  const [faqTab, setFaqTab] = useState<'import' | 'links' | 'images' | 'maps' | 'menu' | 'audio' | 'author_tips'>('import');
   const [emptyPassagesInfo, setEmptyPassagesInfo] = useState<{ count: number, originalPassages: any[] } | null>(null);
   
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -62,7 +98,9 @@ const App: React.FC = () => {
     theme: 'parchment',
     customCss: DEFAULT_CSS,
     imageMappings: {},
-    features: { useMenu: true, useSaveSystem: true }
+    features: { useMenu: true, useSaveSystem: true },
+    bgAudio: '',
+    useAudio: true
   });
 
   const mapPassages = useMemo(() => {
@@ -82,6 +120,22 @@ const App: React.FC = () => {
       try { setProjects(JSON.parse(list)); } catch (e) { console.error(e); }
     }
   }, []);
+
+  // Migración en caliente del pasaje Características de la sesión activa
+  useEffect(() => {
+    if (!epubData || !epubData.passages) return;
+    const hasOldPassage = epubData.passages.some(p => p.name === "Características" && p.content && !p.content.includes("🔊 / 🔇"));
+    if (hasOldPassage) {
+      setEpubData(prev => {
+        if (!prev) return prev;
+        const updatedPassages = migratePassagesCharacteristics(prev.passages);
+        return {
+          ...prev,
+          passages: updatedPassages
+        };
+      });
+    }
+  }, [epubData]);
 
   // Auto-guardado del proyecto actual
   useEffect(() => {
@@ -126,8 +180,18 @@ const App: React.FC = () => {
     if (dataRaw) {
       try {
         const { epubData, config, fileName, conversionMode: savedMode } = JSON.parse(dataRaw);
+        
+        // Migración oportuna del pasaje Características para proyectos guardados existentes
+        if (epubData && Array.isArray(epubData.passages)) {
+          epubData.passages = migratePassagesCharacteristics(epubData.passages);
+        }
+
+        const normalizedConfig = {
+          ...config,
+          features: (config && config.features) ? config.features : { useMenu: true, useSaveSystem: true }
+        };
         setEpubData(epubData);
-        setConfig(config);
+        setConfig(normalizedConfig);
         setFileName(fileName);
         setConversionMode(savedMode);
         setCurrentProjectId(id);
@@ -162,7 +226,7 @@ const App: React.FC = () => {
       const characteristicsPassage: TwinePassage = {
         id: 1,
         name: "Características",
-        content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 Abre el menú superior.</li>\n<li>💾 Guarda o 📁 carga tu progreso actual.</li>\n<li>🗺️ Muestra el mapa (si el libro lo tiene).</li>\n<li>🔄 Reinicia la historia.</li>\n<li>📖 Cierra el menú de opciones.</li>\n<li>📚 Te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|Info]]</p>`,
+        content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 Abre el menú superior.</li>\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>\n<li>💾 Guarda o 📁 carga tu progreso actual.</li>\n<li>🗺️ Muestra el mapa (si el libro lo tiene).</li>\n<li>🔄 Reinicia la historia.</li>\n<li>📖 Cierra el menú de opciones.</li>\n<li>📚 Te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|Info]]</p>`,
         tags: [],
         omitted: false
       };
@@ -211,6 +275,9 @@ const App: React.FC = () => {
       const text = e.target?.result as string;
       try {
         const { data, config: importedConfig } = await importTwineHtml(text);
+        if (data && Array.isArray(data.passages)) {
+          data.passages = migratePassagesCharacteristics(data.passages);
+        }
         setEpubData(data);
         setConfig(importedConfig);
         setFileName(file.name.replace('.html', ''));
@@ -419,11 +486,18 @@ const App: React.FC = () => {
                 5. MENÚ SUPERIOR
               </button>
               <button
+                onClick={() => setFaqTab('audio')}
+                className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'audio' ? 'bg-indigo-100/80 text-indigo-900 border-l-4 border-indigo-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+              >
+                <Music size={16} />
+                6. SISTEMA DE AUDIO
+              </button>
+              <button
                 onClick={() => setFaqTab('author_tips')}
                 className={`w-full text-left px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-2.5 tracking-wide transition-all cursor-pointer ${faqTab === 'author_tips' ? 'bg-amber-100/80 text-amber-900 border-l-4 border-amber-500 shadow-sm' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
               >
                 <Sparkles size={16} />
-                6. CONSEJOS AUTOR / IFID
+                7. CONSEJOS AUTOR / IFID
               </button>
 
               <div className="mt-auto p-4 bg-amber-50 rounded-2xl border border-amber-100 text-[11px] text-amber-800 leading-relaxed font-semibold">
@@ -612,6 +686,13 @@ const App: React.FC = () => {
                       </p>
                     </div>
 
+                    <div className="bg-white p-4 rounded-xl border-l-4 border-indigo-400 p-4 rounded-xl shadow-sm border-y border-slate-100 border-r border-slate-100/50 space-y-1">
+                      <h5 className="font-extrabold text-indigo-900 text-xs flex items-center gap-1">🔊 / 🔇 Activar/Silenciar Audio</h5>
+                      <p className="text-[11px] text-indigo-850/70 leading-relaxed">
+                        Si has habilitado el sonido, aparece un botón flotante para silenciar la lectura. Almacena la preferencia del lector automáticamente.
+                      </p>
+                    </div>
+
                     <div className="bg-white p-4 rounded-xl border border-slate-100 space-y-1 shadow-sm">
                       <h5 className="font-extrabold text-slate-800 text-xs">💾 Guardado / 📁 Carga</h5>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -637,6 +718,53 @@ const App: React.FC = () => {
                       <h5 className="font-extrabold text-slate-800 text-xs">🔄 Reinicio Seguro</h5>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
                         Restablece todos los datos de juego almacenados (incluyendo mapas descubiertos y objetos en mochila) y devuelve el flujo de lectura al párrafo inicial.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {faqTab === 'audio' && (
+                <div className="space-y-6 animate-in fade-in duration-150">
+                  <h4 className="text-xl font-extrabold text-indigo-900 flex items-center gap-2">
+                    <Music className="text-indigo-600 w-5 h-5 animate-pulse" /> Sistema de Audio, Música y Efectos de Sonido
+                  </h4>
+                  <p className="text-slate-600 text-sm leading-relaxed">
+                    El sistema de audio integrado en <strong>ePub2Twine</strong> te permite dotar a tu librojuego de una profunda atmósfera sonora. El lector goza de un botón flotante para activar o desactivar la acústica en cualquier momento.
+                  </p>
+
+                  <div className="bg-indigo-50 border border-indigo-150 rounded-2xl p-5 border-l-4 border-indigo-500 space-y-2">
+                    <h5 className="font-bold text-indigo-900 text-sm flex items-center gap-1.5 leading-none">📂 Carpeta de Origen "sonidos"</h5>
+                    <p className="text-xs text-indigo-950/80 leading-relaxed">
+                      Para garantizar la portabilidad absoluta, la ruta base obligatoria para todos los audios es una carpeta llamada <strong className="font-bold text-indigo-900">sonidos/</strong> que debe ubicarse en la raíz del juego exportado. Cualquier sonido que configures debe colocarse allí (ej: <code className="bg-indigo-100 px-1 rounded font-mono text-[10px]">sonidos/combate.mp3</code>).
+                    </p>
+                  </div>
+
+                  <div className="space-y-4 pt-2">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <h5 className="font-bold text-indigo-900 text-sm flex items-center gap-1.5">🔊 1. Música en Bucle de Fondo (Global)</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Puedes configurar una banda sonora que suene de manera continua en bucle (loop) por defecto en todo el juego. Ve a la pestaña <strong className="text-slate-700">Recursos y Sonido</strong> (icono 📷 / 🎵), activa el motor de sonido e introduce la ruta (ej: <code className="bg-slate-100 px-1 rounded font-mono text-[10px]">sonidos/ambiente_principal.mp3</code>).
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <h5 className="font-bold text-indigo-900 text-sm flex items-center gap-1.5">⚔️ 2. Música en Loop Específica de Párrafos (Tensión/Batalla)</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Si deseas cambiar la ambientación en un párrafo concreto (por ejemplo, música intensa de peligro o combate en un pasillo oscuro), pulsa en el botón <strong className="text-indigo-600 font-bold">🎵 Sonido</strong> del encabezado del párrafo, selecciona <strong className="text-indigo-700">Música Loop</strong> e indica la ruta (ej: <code className="bg-slate-100 px-1 rounded font-mono text-[10px]">sonidos/musica_combate.mp3</code>).
+                      </p>
+                      <p className="text-xs text-slate-500 leading-relaxed font-semibold">
+                        Atención lectora limpia: Cuando el lector salga de este párrafo de peligro y entre en otro párrafo común, la música intensa se pausará de forma autónoma y la música de fondo tranquila (global) volverá a sonar donde se quedó.
+                      </p>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-3">
+                      <h5 className="font-bold text-indigo-900 text-sm flex items-center gap-1.5">🚪 3. Efectos de Sonido Únicos (SFX/Transición)</h5>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Para eventos de un solo disparo (un derrumbe sorpresivo, risas lejanas o el chirrido de una puerta), selecciona la opción <strong className="text-indigo-600 font-bold">Efecto (Play 1)</strong> e indica el archivo.
+                      </p>
+                      <p className="text-xs text-indigo-500 font-bold bg-indigo-50/50 p-2.5 rounded-lg border border-indigo-100 leading-relaxed">
+                        🛡️ Retorno Inteligente: Durante la reproducción del efecto acústico (SFX), la música de fondo que estaba sonando se pausará temporalmente para no empañar el efecto. Tan pronto como el sonido del efecto finalice de reproducirse, la música de fondo regresará automáticamente a su curso de forma imperceptible.
                       </p>
                     </div>
                   </div>
@@ -678,7 +806,7 @@ const App: React.FC = () => {
 
           {/* Footer */}
           <div className="px-8 py-4 bg-slate-50 border-t border-slate-200/60 flex items-center justify-between text-slate-500 text-xs shrink-0">
-            <span>ePub2Twine v1.2.0 — El conversor definitivo de librojuegos</span>
+            <span>ePub2Twine v1.3.0 — El conversor definitivo de librojuegos</span>
             <button 
               onClick={() => setIsFaqOpen(false)}
               className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold px-6 py-2 rounded-xl transition-all shadow-md cursor-pointer"
@@ -1011,9 +1139,10 @@ const App: React.FC = () => {
                 {epubData?.passages.map((p, index) => (
                   <div key={p.id} ref={el => { passageRefs.current[p.id] = el; }} className="group/passage">
                     <div className={`bg-white rounded-3xl border-2 ${p.omitted ? 'opacity-50 border-slate-100 bg-slate-50/50' : 'border-slate-200 shadow-sm hover:shadow-md'} overflow-hidden transition-all duration-300`}>
-                      <div className="px-6 py-4 flex items-center justify-between bg-slate-50/30 border-b border-slate-100">
-                        <div className="flex items-center gap-4 flex-1">
-                          <span className="text-[10px] font-black text-slate-300 uppercase tracking-tighter w-8">#{p.id}</span>
+                      <div className="px-6 py-4 flex flex-col gap-3 bg-slate-50/30 border-b border-slate-100">
+                        {/* Fila superior: ID y Nombre del Pasaje (ocupa todo el ancho disponible) */}
+                        <div className="flex items-center gap-4 w-full">
+                          <span className="text-[10px] font-black text-slate-300 uppercase tracking-tighter w-8 flex items-center justify-center bg-slate-200/50 h-5 rounded font-mono">#{p.id}</span>
                           <input 
                             type="text" 
                             value={p.name} 
@@ -1021,11 +1150,15 @@ const App: React.FC = () => {
                               const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, name: e.target.value } : x);
                               setEpubData({ ...epubData!, passages: newPassages });
                             }} 
-                            className="font-bold text-slate-800 bg-transparent outline-none w-full text-base focus:text-amber-600 transition-colors" 
+                            className="font-bold text-slate-800 bg-transparent outline-none flex-1 text-base focus:text-amber-600 transition-colors" 
                             placeholder="Nombre del pasaje..."
+                            title="Nombre de este párrafo / pasaje"
                           />
                         </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
+
+                        {/* Fila inferior: Barra de herramientas (configuraciones a la izquierda, acciones a la derecha) */}
+                        <div className="flex items-center justify-between gap-3 flex-wrap border-t border-slate-100/85 pt-3">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                           {(() => {
                             const isMap = p.tags?.includes('map');
                             const linkedMaps = p.tags?.filter(t => t.startsWith('maplnk-')).map(t => decodeURIComponent(t.substring(7))) || [];
@@ -1071,6 +1204,7 @@ const App: React.FC = () => {
                                     onClick={() => {
                                       setActiveMapDropdown(isMapDropdownOpen ? null : p.id);
                                       setActiveItemDropdown(null);
+                                      setActiveAudioDropdown(null);
                                     }}
                                     className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-amber-700 cursor-pointer flex items-center gap-1"
                                     title="Elegir qué mapa(s) descubiertos se entregan en este punto"
@@ -1182,6 +1316,7 @@ const App: React.FC = () => {
                                     onClick={() => {
                                       setActiveItemDropdown(isItemDropdownOpen ? null : p.id);
                                       setActiveMapDropdown(null);
+                                      setActiveAudioDropdown(null);
                                     }}
                                     className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-yellow-700 cursor-pointer flex items-center gap-1"
                                     title="Elegir qué objeto(s) se entregan en este punto"
@@ -1248,29 +1383,152 @@ const App: React.FC = () => {
                             );
                           })()}
 
-                          <button 
-                            onClick={() => setPreviewPassage(p.name)} 
-                            title="Previsualizar este pasaje"
-                            className="p-2 text-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
-                          >
-                            <Play size={18} fill="currentColor" />
-                          </button>
-                          
-                          <div className="w-px h-6 bg-slate-200 mx-1"></div>
+                          {(() => {
+                            const loopTag = p.tags?.find(t => t.startsWith('sndloop-'));
+                            const sfxTag = p.tags?.find(t => t.startsWith('sndsfx-'));
+                            
+                            const currentLoop = loopTag ? decodeURIComponent(loopTag.substring(8)) : '';
+                            const currentSfx = sfxTag ? decodeURIComponent(sfxTag.substring(7)) : '';
+                            
+                            const audioMode = currentLoop ? 'loop' : (currentSfx ? 'sfx' : 'none');
+                            const currentPath = currentLoop || currentSfx || '';
+                            
+                            const isAudioDropdownOpen = activeAudioDropdown === p.id;
+                            
+                            return (
+                              <div className="relative flex items-center gap-1.5 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
+                                <span className="text-xs">🎵</span>
+                                <div className="relative text-xs">
+                                  <button
+                                    onClick={() => {
+                                      setActiveAudioDropdown(isAudioDropdownOpen ? null : p.id);
+                                      setActiveMapDropdown(null);
+                                      setActiveItemDropdown(null);
+                                    }}
+                                    className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-indigo-700 cursor-pointer flex items-center gap-1"
+                                    title="Configurar efectos de sonido o bandas sonoras para este párrafo"
+                                  >
+                                    <span className="font-bold text-slate-400">Sonido:</span>
+                                    <span className="max-w-[110px] truncate">
+                                      {audioMode === 'none' 
+                                        ? 'Por defecto' 
+                                        : audioMode === 'loop' 
+                                          ? `Bucle (${currentPath.split('/').pop()})` 
+                                          : `Efecto (${currentPath.split('/').pop()})`}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400">▼</span>
+                                  </button>
 
-                          <button onClick={() => {
-                            const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, omitted: !p.omitted } : x);
-                            setEpubData({ ...epubData!, passages: newPassages });
-                          }} className="p-2 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded-xl transition-all">
-                            {p.omitted ? <EyeOff size={18} /> : <Eye size={18} />}
-                          </button>
-                          
-                          <button onClick={() => {
-                            const newPassages = epubData!.passages.filter(x => x.id !== p.id);
-                            setEpubData({ ...epubData!, passages: newPassages });
-                          }} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all">
-                            <Trash2 size={18} />
-                          </button>
+                                  {isAudioDropdownOpen && (
+                                    <>
+                                      <div 
+                                        className="fixed inset-0 z-40 bg-transparent" 
+                                        onClick={() => setActiveAudioDropdown(null)}
+                                      />
+                                      <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl p-4 z-50">
+                                        <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">
+                                          Sonido del Párrafo:
+                                        </div>
+                                        
+                                        <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg mb-3">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: otherTags } : x);
+                                              setEpubData({ ...epubData!, passages: newPassages });
+                                            }}
+                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'none' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                          >
+                                            Continuar bg
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                              const path = currentPath || 'sonidos/musica_tema.mp3';
+                                              const newTags = [...otherTags, `sndloop-${encodeURIComponent(path)}`];
+                                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                              setEpubData({ ...epubData!, passages: newPassages });
+                                            }}
+                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'loop' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                          >
+                                            Música Loop
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                              const path = currentPath || 'sonidos/efecto_sfx.mp3';
+                                              const newTags = [...otherTags, `sndsfx-${encodeURIComponent(path)}`];
+                                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                              setEpubData({ ...epubData!, passages: newPassages });
+                                            }}
+                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'sfx' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                          >
+                                            Efecto (Play 1)
+                                          </button>
+                                        </div>
+
+                                        {audioMode !== 'none' && (
+                                          <div className="space-y-1.5">
+                                            <span className="text-[10px] text-slate-400 font-bold block">Archivo de Sonido:</span>
+                                            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                              <input
+                                                type="text"
+                                                className="bg-transparent border-none outline-none font-mono text-[11px] text-slate-800 flex-1 w-full"
+                                                placeholder="ej: sonidos/combate.mp3"
+                                                value={currentPath}
+                                                onChange={(e) => {
+                                                  const path = e.target.value;
+                                                  const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                                  const newTag = audioMode === 'loop' 
+                                                    ? `sndloop-${encodeURIComponent(path)}` 
+                                                    : `sndsfx-${encodeURIComponent(path)}`;
+                                                  const newTags = [...otherTags, newTag];
+                                                  const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                                  setEpubData({ ...epubData!, passages: newPassages });
+                                                }}
+                                              />
+                                            </div>
+                                            <span className="text-[9px] text-slate-400 italic block">Guardado relativo a la carpeta "sonidos" del juego.</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
+                          </div>
+
+                          {/* Acciones principales del párrafo */}
+                          <div className="flex items-center gap-1">
+                            <button 
+                              onClick={() => setPreviewPassage(p.name)} 
+                              title="Previsualizar este pasaje"
+                              className="p-2 text-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all"
+                            >
+                              <Play size={18} fill="currentColor" />
+                            </button>
+                            
+                            <div className="w-px h-6 bg-slate-200 mx-1"></div>
+
+                            <button onClick={() => {
+                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, omitted: !p.omitted } : x);
+                              setEpubData({ ...epubData!, passages: newPassages });
+                            }} className="p-2 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded-xl transition-all">
+                              {p.omitted ? <EyeOff size={18} /> : <Eye size={18} />}
+                            </button>
+                            
+                            <button onClick={() => {
+                              const newPassages = epubData!.passages.filter(x => x.id !== p.id);
+                              setEpubData({ ...epubData!, passages: newPassages });
+                            }} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all">
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                       {!p.omitted && (
@@ -1358,8 +1616,118 @@ const App: React.FC = () => {
               <div className="max-w-4xl mx-auto">
                 <div className="flex items-center justify-between mb-8">
                    <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
-                    <ImageIcon className="text-amber-600" /> Mapeo de Imágenes
+                    <ImageIcon className="text-amber-600" /> Recursos y Sonido
                   </h2>
+                </div>
+
+                {/* MENÚ DE NAVEGACIÓN Y GUARDADO DE PARTIDAS */}
+                <div className="bg-amber-50/50 border border-amber-200/60 rounded-[2rem] p-8 mb-8 shadow-sm">
+                  <div className="flex items-start justify-between gap-6 flex-wrap md:flex-nowrap">
+                    <div className="space-y-3">
+                      <h3 className="text-lg font-bold text-amber-950 flex items-center gap-2">
+                        <span>📒 Menú de Exploración y Guardado</span>
+                      </h3>
+                      <p className="text-amber-900/80 text-xs leading-relaxed max-w-xl font-medium">
+                        Controla si se inyecta el menú flotante superior de navegación (<code className="bg-amber-100/50 px-1 rounded font-semibold font-mono">📒 Menú</code>) en tu librojuego interactivo. Este menú ofrece botones rápidos para guardar progreso (💾), cargar partida (📁), reiniciar (🔄) o volver a la biblioteca (📚).
+                      </p>
+                      <p className="text-amber-900/70 text-xs leading-relaxed max-w-xl">
+                        Si importaste un juego que carecía de menú o deseas forzar su visibilidad, activa las casillas correspondientes aquí.
+                      </p>
+                      
+                      <div className="flex flex-wrap items-center gap-4 pt-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-amber-950 text-xs font-bold bg-white hover:bg-amber-50 px-4 py-2.5 rounded-xl border border-amber-200/50 shadow-sm transition-all select-none">
+                          <input 
+                            type="checkbox" 
+                            checked={!!config.features?.useMenu} 
+                            onChange={(e) => setConfig(prev => ({ 
+                              ...prev, 
+                              features: { 
+                                ...(prev.features || { useMenu: true, useSaveSystem: true }), 
+                                useMenu: e.target.checked 
+                              } 
+                            }))}
+                            className="rounded text-amber-600 focus:ring-amber-500 border-amber-300 cursor-pointer w-4 h-4"
+                          />
+                          <span>Mostrar Menú Flotante (📒)</span>
+                        </label>
+
+                        <label className="flex items-center gap-2 cursor-pointer text-amber-950 text-xs font-bold bg-white hover:bg-amber-50 px-4 py-2.5 rounded-xl border border-amber-200/50 shadow-sm transition-all select-none">
+                          <input 
+                            type="checkbox" 
+                            checked={!!config.features?.useSaveSystem} 
+                            onChange={(e) => setConfig(prev => ({ 
+                              ...prev, 
+                              features: { 
+                                ...(prev.features || { useMenu: true, useSaveSystem: true }), 
+                                useSaveSystem: e.target.checked 
+                              } 
+                            }))}
+                            className="rounded text-amber-600 focus:ring-amber-500 border-amber-300 cursor-pointer w-4 h-4"
+                          />
+                          <span>Habilitar Guardado de Partida (💾/📁)</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* CONFIGURACIÓN DE AUDIO GLOBAL */}
+                <div className="bg-indigo-50 border border-indigo-100 rounded-[2rem] p-8 mb-8 shadow-sm">
+                  <div className="flex items-start justify-between gap-6 flex-wrap md:flex-nowrap">
+                    <div className="space-y-3">
+                      <h3 className="text-lg font-bold text-indigo-900 flex items-center gap-2">
+                        🎵 Sistema de Sonido (Banda Sonora)
+                      </h3>
+                      <p className="text-indigo-800/80 text-xs leading-relaxed max-w-xl">
+                        Añade una dimensión auditiva a tus librojuegos. Para usar música o efectos sonoros, crea una carpeta llamada <strong className="font-bold">sonidos</strong> en la raíz del juego exportado y coloca allí tus archivos de audio (ej: <code className="bg-indigo-100/50 px-1 rounded font-mono font-semibold">mp3</code>, <code className="bg-indigo-100/50 px-1 rounded font-mono font-semibold">ogg</code>, etc.).
+                      </p>
+                      <p className="text-indigo-800/70 text-xs leading-relaxed max-w-xl">
+                        Luego podrás usar tanto música en bucle (loop) como efectos de sonido de un solo disparo (SFX) para acentuar momentos de misterio, combate o callejones sin salida.
+                      </p>
+                      
+                      <div className="flex items-center gap-6 pt-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-indigo-950 text-xs font-bold bg-white hover:bg-slate-50 px-4 py-2.5 rounded-xl border border-indigo-200/60 shadow-sm transition-all select-none">
+                          <input 
+                            type="checkbox" 
+                            checked={config.useAudio !== false} 
+                            onChange={(e) => setConfig(prev => ({ ...prev, useAudio: e.target.checked }))}
+                            className="rounded text-indigo-600 focus:ring-indigo-500 border-indigo-305 cursor-pointer w-4 h-4"
+                          />
+                          <span>Activar motor de sonido</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {(config.useAudio !== false) && (
+                      <div className="bg-white p-6 rounded-2xl border border-indigo-100 shadow-sm w-full md:w-80 space-y-4 shrink-0">
+                        <div className="space-y-1">
+                          <h4 className="font-bold text-indigo-950 text-xs flex items-center gap-1.5">
+                            🔊 Sonido General de Fondo
+                          </h4>
+                          <p className="text-[11px] text-slate-500">Música en bucle/loop que suena durante todo el recorrido por defecto.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <input 
+                            type="text" 
+                            value={config.bgAudio || ''} 
+                            onChange={(e) => setConfig(prev => ({ ...prev, bgAudio: e.target.value }))}
+                            placeholder="ej: sonidos/musica_ambient.mp3"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono outline-none focus:ring-2 ring-indigo-200/50 focus:border-indigo-400 font-semibold"
+                          />
+                          <p className="text-[9px] text-indigo-400 italic font-semibold">Usa rutas relativas partiendo de "sonidos/"</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 my-8"></div>
+                
+                <div className="mb-6">
+                  <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    📷 Mapeo de Imágenes de ePub
+                  </h3>
+                  <p className="text-slate-500 text-xs mt-1">Asigna las imágenes extraídas del ePub a sus rutas finales relativas.</p>
                 </div>
 
                 <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-8 mb-10 flex items-center justify-between gap-6">
