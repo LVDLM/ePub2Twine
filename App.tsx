@@ -6,7 +6,7 @@ import {
   Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
   HelpCircle, Map, CheckCircle2, Music,
-  Cloud, UploadCloud, LogOut, RefreshCw, Check
+  Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -18,11 +18,16 @@ import {
   saveCloudProject, 
   listCloudProjects, 
   deleteCloudProject,
+  checkIsAdmin,
+  syncUserProfile,
+  deleteUserAccountAndData,
   CloudProjectRecord 
 } from './services/firebase';
 import { User } from 'firebase/auth';
 import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
 import { ParagraphMap } from './src/components/ParagraphMap';
+import { AuthModal } from './src/components/AuthModal';
+import { AdminPanelModal } from './src/components/AdminPanelModal';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
 const PROJECT_PREFIX = 'epub2twine_proj_';
@@ -110,6 +115,10 @@ const App: React.FC = () => {
   const [isCloudLoading, setIsCloudLoading] = useState(false);
   const [isSavingToCloud, setIsSavingToCloud] = useState(false);
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+
+  const isAdminUser = useMemo(() => checkIsAdmin(currentUser), [currentUser]);
 
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
@@ -137,6 +146,7 @@ const App: React.FC = () => {
     const unsubscribe = subscribeToAuth((user) => {
       setCurrentUser(user);
       if (user) {
+        syncUserProfile(user).catch(err => console.error("Error al sincronizar perfil:", err));
         fetchCloudProjects(user.uid);
       } else {
         setCloudProjects([]);
@@ -164,17 +174,8 @@ const App: React.FC = () => {
     }, 4500);
   };
 
-  const handleLogin = async () => {
-    try {
-      const user = await loginWithGoogle();
-      if (user) {
-        await fetchCloudProjects(user.uid);
-        showCloudToast(`¡Sesión iniciada como ${user.displayName || user.email}!`);
-      }
-    } catch (err: any) {
-      console.error(err);
-      showCloudToast("No se pudo iniciar sesión con Google.");
-    }
+  const handleLogin = () => {
+    setIsAuthModalOpen(true);
   };
 
   const handleLogout = async () => {
@@ -185,6 +186,20 @@ const App: React.FC = () => {
       showCloudToast("Sesión cerrada.");
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const handleDeleteSelfAccount = async () => {
+    if (!currentUser) return;
+    if (!confirm("¿Deseas eliminar permanentemente tu cuenta y todos tus librojuegos de la nube?\n\nEsta acción es irreversible conforme a la normativa de protección de datos (RGPD).")) return;
+    try {
+      await deleteUserAccountAndData(currentUser.uid);
+      setCurrentUser(null);
+      setCloudProjects([]);
+      showCloudToast("Tu cuenta y datos han sido eliminados permanentemente.");
+    } catch (err) {
+      console.error(err);
+      showCloudToast("No se pudo eliminar la cuenta. Es posible que debas volver a iniciar sesión antes de borrarla.");
     }
   };
 
@@ -1023,6 +1038,17 @@ const App: React.FC = () => {
                 )}
               </div>
               <div className="flex items-center gap-2.5">
+                {isAdminUser && (
+                  <button
+                    onClick={() => setIsAdminModalOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
+                    title="Panel de Control de Administrador (lavozdelosmuertos@gmail.com)"
+                  >
+                    <ShieldAlert size={14} className="text-rose-600" />
+                    <span>Panel Admin</span>
+                  </button>
+                )}
+
                 {currentUser ? (
                   <div className="flex items-center gap-2 bg-white border border-slate-200 shadow-sm px-3 py-1.5 rounded-2xl">
                     {currentUser.photoURL ? (
@@ -1038,19 +1064,28 @@ const App: React.FC = () => {
                     <button 
                       onClick={handleLogout}
                       title="Cerrar sesión de la nube"
-                      className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                      className="text-slate-400 hover:text-amber-700 p-1 rounded-lg transition-colors cursor-pointer"
                     >
                       <LogOut size={14} />
                     </button>
+                    {!isAdminUser && (
+                      <button
+                        onClick={handleDeleteSelfAccount}
+                        title="Eliminar mi cuenta y datos en la nube (RGPD)"
+                        className="text-slate-300 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button 
                     onClick={handleLogin}
                     className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 shadow-sm transition-all cursor-pointer hover:border-amber-400 active:scale-95"
-                    title="Inicia sesión con Google para sincronizar tus proyectos en la nube"
+                    title="Inicia sesión o regístrate para sincronizar tus proyectos en la nube"
                   >
                     <Cloud size={15} className="text-amber-500" />
-                    <span>Conectar Nube</span>
+                    <span>Iniciar Sesión / Registro</span>
                   </button>
                 )}
 
@@ -1287,6 +1322,19 @@ const App: React.FC = () => {
           </div>
         </div>
         {renderFaqModal()}
+        <AuthModal 
+          isOpen={isAuthModalOpen} 
+          onClose={() => setIsAuthModalOpen(false)} 
+          onSuccess={(msg) => {
+            showCloudToast(msg);
+            if (currentUser) fetchCloudProjects(currentUser.uid);
+          }} 
+        />
+        <AdminPanelModal
+          isOpen={isAdminModalOpen}
+          onClose={() => setIsAdminModalOpen(false)}
+          onNotice={(msg) => showCloudToast(msg)}
+        />
       </div>
     );
   }
@@ -1327,6 +1375,17 @@ const App: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-2.5">
+          {isAdminUser && (
+            <button
+              onClick={() => setIsAdminModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Panel de Control de Administrador (lavozdelosmuertos@gmail.com)"
+            >
+              <ShieldAlert size={14} className="text-rose-600" />
+              <span>Panel Admin</span>
+            </button>
+          )}
+
           {currentUser ? (
             <button
               onClick={() => handleSaveToCloud(true)}
@@ -1341,7 +1400,7 @@ const App: React.FC = () => {
             <button
               onClick={handleLogin}
               className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Inicia sesión con Google para guardar en la nube"
+              title="Inicia sesión o regístrate para guardar en la nube"
             >
               <Cloud size={14} className="text-amber-500" />
               <span>Conectar Nube</span>
@@ -2191,6 +2250,19 @@ const App: React.FC = () => {
       )}
       {renderFaqModal()}
       {renderEmptyPassagesModal()}
+      <AuthModal 
+        isOpen={isAuthModalOpen} 
+        onClose={() => setIsAuthModalOpen(false)} 
+        onSuccess={(msg) => {
+          showCloudToast(msg);
+          if (currentUser) fetchCloudProjects(currentUser.uid);
+        }} 
+      />
+      <AdminPanelModal
+        isOpen={isAdminModalOpen}
+        onClose={() => setIsAdminModalOpen(false)}
+        onNotice={(msg) => showCloudToast(msg)}
+      />
     </div>
   );
 };

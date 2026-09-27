@@ -6,6 +6,11 @@ service cloud.firestore {
       return request.auth != null;
     }
     
+    function isAdmin() {
+      return isAuthenticated() && 
+        request.auth.token.email == 'lavozdelosmuertos@gmail.com';
+    }
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
@@ -16,23 +21,25 @@ service cloud.firestore {
 
     function isValidUser(data, userId) {
       return data.keys().hasAll(['id', 'createdAt']) &&
-             data.keys().hasOnly(['id', 'email', 'displayName', 'createdAt']) &&
+             data.keys().hasOnly(['id', 'email', 'displayName', 'createdAt', 'role']) &&
              data.id is string && data.id == userId &&
              data.createdAt is string && data.createdAt.size() <= 64 &&
              (!('email' in data) || (data.email is string && data.email.size() <= 256)) &&
-             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 256));
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 256)) &&
+             (!('role' in data) || (data.role is string && data.role.size() <= 32));
     }
 
     function isValidProject(data, userId) {
       return data.keys().hasAll(['id', 'name', 'ownerId', 'lastModified', 'projectData']) &&
-             data.keys().hasOnly(['id', 'name', 'mode', 'ownerId', 'createdAt', 'lastModified', 'projectData']) &&
+             data.keys().hasOnly(['id', 'name', 'mode', 'ownerId', 'createdAt', 'lastModified', 'projectData', 'authorName']) &&
              data.id is string && data.id.size() <= 128 &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 256 &&
              data.ownerId is string && data.ownerId == userId &&
              data.lastModified is string && data.lastModified.size() <= 64 &&
              data.projectData is string && data.projectData.size() <= 1048576 &&
              (!('mode' in data) || (data.mode is string && data.mode.size() <= 32)) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 256));
     }
 
     match /test/{docId} {
@@ -40,18 +47,23 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data, userId);
-      allow update: if isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data, userId);
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow get: if (isOwner(userId) && isValidId(userId)) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if (isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data, userId)) || isAdmin();
+      allow update: if (isOwner(userId) && isValidId(userId) && isValidUser(request.resource.data, userId)) || isAdmin();
+      allow delete: if (isOwner(userId) && isValidId(userId)) || isAdmin();
 
       match /projects/{projectId} {
-        allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
-        allow list: if isOwner(userId) && isValidId(userId);
-        allow create: if isOwner(userId) && isValidId(userId) && isValidId(projectId) && isValidProject(request.resource.data, userId);
-        allow update: if isOwner(userId) && isValidId(userId) && isValidId(projectId) && isValidProject(request.resource.data, userId);
-        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(projectId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(projectId) && isValidProject(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(projectId) && isValidProject(request.resource.data, userId);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(projectId);
       }
+    }
+
+    match /{path=**}/projects/{projectId} {
+      allow read, delete: if isAdmin();
     }
   }
 }

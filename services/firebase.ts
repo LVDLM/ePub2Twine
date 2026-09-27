@@ -5,6 +5,11 @@ import {
   GoogleAuthProvider, 
   signOut, 
   onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updateProfile,
+  deleteUser,
   User 
 } from 'firebase/auth';
 import { 
@@ -20,6 +25,8 @@ import {
   orderBy
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+
+export const ADMIN_EMAIL = 'lavozdelosmuertos@gmail.com';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -84,19 +91,61 @@ async function testConnection() {
 }
 testConnection();
 
+export interface UserProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  role?: string;
+  createdAt: string;
+}
+
+export const checkIsAdmin = (user: User | null): boolean => {
+  if (!user || !user.email) return false;
+  return user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+};
+
+export const syncUserProfile = async (user: User, customName?: string) => {
+  const userDocRef = doc(db, 'users', user.uid);
+  const isAdmin = checkIsAdmin(user);
+  await setDoc(userDocRef, {
+    id: user.uid,
+    email: user.email || '',
+    displayName: customName || user.displayName || user.email?.split('@')[0] || 'Autor',
+    role: isAdmin ? 'admin' : 'author',
+    createdAt: new Date().toISOString()
+  }, { merge: true });
+};
+
+// Registro directo con email, nombre de usuario y contraseña (sin confirmación previa obligatoria)
+export const registerWithEmailPassword = async (email: string, pass: string, username: string): Promise<User> => {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
+  const user = cred.user;
+  if (username) {
+    await updateProfile(user, { displayName: username });
+  }
+  await syncUserProfile(user, username);
+  return user;
+};
+
+// Inicio de sesión directo con correo y contraseña
+export const loginWithEmailPassword = async (email: string, pass: string): Promise<User> => {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
+  await syncUserProfile(cred.user);
+  return cred.user;
+};
+
+// Recuperación de contraseña en el momento (envía enlace al correo)
+export const recoverPassword = async (email: string): Promise<void> => {
+  await sendPasswordResetEmail(auth, email.trim());
+};
+
+// Inicio de sesión con Google
 export const loginWithGoogle = async (): Promise<User> => {
   const provider = new GoogleAuthProvider();
   try {
     const result = await signInWithPopup(auth, provider);
     const user = result.user;
-    // Sync user profile
-    const userDocRef = doc(db, 'users', user.uid);
-    await setDoc(userDocRef, {
-      id: user.uid,
-      email: user.email || '',
-      displayName: user.displayName || '',
-      createdAt: new Date().toISOString()
-    }, { merge: true });
+    await syncUserProfile(user);
     return user;
   } catch (error) {
     console.error('Google Sign-in failed', error);
@@ -113,6 +162,7 @@ export interface CloudProjectRecord {
   name: string;
   mode: 'pages' | 'paragraphs';
   ownerId: string;
+  authorName?: string;
   createdAt: string;
   lastModified: string;
   projectData: string;
@@ -124,6 +174,7 @@ export const saveCloudProject = async (
     id: string;
     name: string;
     mode: 'pages' | 'paragraphs';
+    authorName?: string;
     projectData: any;
   }
 ): Promise<void> => {
@@ -136,6 +187,7 @@ export const saveCloudProject = async (
       name: project.name || 'Sin título',
       mode: project.mode || 'pages',
       ownerId: userId,
+      authorName: project.authorName || auth.currentUser?.displayName || auth.currentUser?.email || 'Autor',
       createdAt: new Date().toISOString(),
       lastModified: new Date().toISOString(),
       projectData: serialized
@@ -164,6 +216,89 @@ export const deleteCloudProject = async (userId: string, projectId: string): Pro
   try {
     const docRef = doc(db, 'users', userId, 'projects', projectId);
     await deleteDoc(docRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+};
+
+// Eliminación de cuenta por parte del propio usuario (cumplimiento RGPD - Derecho al olvido)
+export const deleteUserAccountAndData = async (userId: string): Promise<void> => {
+  const projects = await listCloudProjects(userId);
+  for (const p of projects) {
+    await deleteDoc(doc(db, 'users', userId, 'projects', p.id));
+  }
+  await deleteDoc(doc(db, 'users', userId));
+  if (auth.currentUser && auth.currentUser.uid === userId) {
+    await deleteUser(auth.currentUser);
+  }
+};
+
+// ==================== PANEL DE ADMINISTRACIÓN ====================
+// Listar todos los usuarios registrados (solo accesible por lavozdelosmuertos@gmail.com)
+export const adminListAllUsers = async (): Promise<UserProfile[]> => {
+  const path = 'users';
+  try {
+    const colRef = collection(db, 'users');
+    const snapshot = await getDocs(colRef);
+    const users = snapshot.docs.map(d => d.data() as UserProfile);
+
+    // Si el usuario actual es admin y su perfil aún no existía en /users, sincronizarlo y añadirlo
+    if (auth.currentUser && !users.some(u => u.id === auth.currentUser?.uid)) {
+      try {
+        await syncUserProfile(auth.currentUser);
+        users.unshift({
+          id: auth.currentUser.uid,
+          email: auth.currentUser.email || '',
+          displayName: auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Administrador',
+          role: 'admin',
+          createdAt: new Date().toISOString()
+        });
+      } catch (syncErr) {
+        console.warn('Auto-sync admin user profile warning:', syncErr);
+      }
+    }
+
+    return users;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+    return [];
+  }
+};
+
+// Listar proyectos de un usuario específico para moderación/seguridad
+export const adminListUserProjects = async (targetUserId: string): Promise<CloudProjectRecord[]> => {
+  const path = `users/${targetUserId}/projects`;
+  try {
+    const colRef = collection(db, 'users', targetUserId, 'projects');
+    const snapshot = await getDocs(colRef);
+    return snapshot.docs.map(d => d.data() as CloudProjectRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+    return [];
+  }
+};
+
+// Eliminar contenido/proyecto de cualquier usuario (medida de seguridad)
+export const adminDeleteProject = async (targetUserId: string, projectId: string): Promise<void> => {
+  const path = `users/${targetUserId}/projects/${projectId}`;
+  try {
+    await deleteDoc(doc(db, 'users', targetUserId, 'projects', projectId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+};
+
+// Eliminar cuenta y datos de un usuario (medida de seguridad y normativa de protección de datos)
+export const adminDeleteUserAccount = async (targetUserId: string): Promise<void> => {
+  const path = `users/${targetUserId}`;
+  try {
+    // 1. Borrar todos los proyectos asociados del usuario
+    const projects = await adminListUserProjects(targetUserId);
+    for (const p of projects) {
+      await deleteDoc(doc(db, 'users', targetUserId, 'projects', p.id));
+    }
+    // 2. Borrar el perfil en Firestore
+    await deleteDoc(doc(db, 'users', targetUserId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }

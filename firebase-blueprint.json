@@ -8,6 +8,7 @@
         "id": { "type": "string", "description": "Firebase Auth UID" },
         "email": { "type": "string", "description": "User email address" },
         "displayName": { "type": "string", "description": "Display name of the author" },
+        "role": { "type": "string", "description": "Role of the user: author or admin" },
         "createdAt": { "type": "string", "description": "Creation timestamp in ISO format" }
       },
       "required": ["id", "createdAt"]
@@ -21,6 +22,7 @@
         "name": { "type": "string", "description": "Title or file name of the project" },
         "mode": { "type": "string", "description": "Conversion mode (pages or paragraphs)" },
         "ownerId": { "type": "string", "description": "UID of the owner author" },
+        "authorName": { "type": "string", "description": "Author display name or email" },
         "createdAt": { "type": "string", "description": "Creation ISO date string" },
         "lastModified": { "type": "string", "description": "Last modification ISO date string" },
         "projectData": { "type": "string", "description": "Serialized JSON string containing epub passages, settings, and themes" }
