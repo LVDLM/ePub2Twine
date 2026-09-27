@@ -6,7 +6,7 @@ import {
   Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
   HelpCircle, Map, CheckCircle2, Music,
-  Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound
+  Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound, PenLine
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
@@ -28,6 +28,7 @@ import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage 
 import { ParagraphMap } from './src/components/ParagraphMap';
 import { AuthModal } from './src/components/AuthModal';
 import { AdminPanelModal } from './src/components/AdminPanelModal';
+import { NewProjectModal } from './src/components/NewProjectModal';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
 const PROJECT_PREFIX = 'epub2twine_proj_';
@@ -117,6 +118,8 @@ const App: React.FC = () => {
   const [cloudMessage, setCloudMessage] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [newProjectInitialMode, setNewProjectInitialMode] = useState<ConversionMode>('paragraphs');
 
   const isAdminUser = useMemo(() => checkIsAdmin(currentUser), [currentUser]);
 
@@ -505,15 +508,179 @@ const App: React.FC = () => {
     if (!epubData) return;
     const newPassages = [...epubData.passages];
     const newId = Math.max(...newPassages.map(p => p.id), 0) + 1;
+
+    let defaultName = `Nuevo ${newId}`;
+    if (conversionMode === 'paragraphs') {
+      const numericNames = newPassages.map(p => parseInt(p.name, 10)).filter(n => !isNaN(n));
+      const nextNum = numericNames.length > 0 ? Math.max(...numericNames) + 1 : newId;
+      defaultName = String(nextNum);
+    }
+
     const newPassage: TwinePassage = {
       id: newId,
-      name: `Nuevo ${newId}`,
-      content: "Contenido del nuevo fragmento...",
+      name: defaultName,
+      content: conversionMode === 'paragraphs'
+        ? `Contenido de la sección ${defaultName}...\n\n* [[Continuar|...]]`
+        : "Escribe aquí el contenido del nuevo pasaje...",
       tags: [],
       omitted: false
     };
     newPassages.splice(index, 0, newPassage);
     setEpubData({ ...epubData, passages: newPassages });
+  };
+
+  const insertLinkIntoPassage = (passageId: number) => {
+    if (!epubData) return;
+    const targetPassage = epubData.passages.find(p => p.id === passageId);
+    if (!targetPassage) return;
+    const linkSnippet = conversionMode === 'paragraphs' 
+      ? "\n\n* [[Continuar a la siguiente sección|...]]" 
+      : "\n\n* [[Texto de la opción|NombreDelPasaje]]";
+    const newContent = (targetPassage.content || '') + linkSnippet;
+    const updated = epubData.passages.map(p => p.id === passageId ? { ...p, content: newContent } : p);
+    setEpubData({ ...epubData, passages: updated });
+    showCloudToast("Enlace de decisión añadido al pasaje.");
+  };
+
+  const handleCreateBlankProject = (title: string, mode: ConversionMode, includeTemplate: boolean) => {
+    const projTitle = title.trim() || (mode === 'paragraphs' ? 'Nuevo Librojuego' : 'Nueva Aventura');
+    const newId = crypto.randomUUID();
+
+    const characteristicsPassage: TwinePassage = {
+      id: 1,
+      name: "Características",
+      content: `<h2 title="¡Atención!">Características de esta edición</h2>\nEsta es una edición interactiva y online que incluye un menú en el que encontrarás varios iconos.\n\n<ul>\n<li>📒 Abre el menú superior.</li>\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>\n<li>💾 Guarda o 📁 carga tu progreso actual.</li>\n<li>🗺️ Muestra el mapa (si el libro lo tiene).</li>\n<li>🔄 Reinicia la historia.</li>\n<li>📖 Cierra el menú de opciones.</li>\n<li>📚 Te devuelve a la biblioteca principal.</li>\n</ul>\n<p align=center>[[Continuar|${mode === 'paragraphs' ? '1' : 'Inicio'}]]</p>`,
+      tags: [],
+      omitted: false
+    };
+
+    let starterPassages: TwinePassage[] = [characteristicsPassage];
+
+    if (includeTemplate) {
+      if (mode === 'paragraphs') {
+        starterPassages.push(
+          {
+            id: 2,
+            name: "1",
+            content: `Te encuentras al inicio de tu aventura. La noche es cerrada y un viento gélido agita las ramas del viejo bosque.\n\nFrente a ti se bifurcan dos opciones:\n\n* [[Tomar el sendero de la izquierda hacia la vieja torre en ruinas|2]]\n* [[Avanzar por el camino empedrado hacia la aldea|3]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 3,
+            name: "2",
+            content: `Subes con paso cauto por la colina hacia la torre en ruinas. Una silueta oscura parece moverse entre las sombras de las almenas...\n\n* [[Empuñar tu arma y avanzar sigilosamente|4]]\n* [[Regresar prudentemente sobre tus pasos|1]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 4,
+            name: "3",
+            content: `El camino empedrado te conduce a las puertas de la aldea. Una solitaria farola de gas ilumina el letrero de madera de la posada...\n\n* [[Entrar en la posada a buscar información|5]]\n* [[Regresar al cruce de caminos|1]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 5,
+            name: "4",
+            content: `Al acercarte a la torre, descubres que la silueta pertenecía a un viejo vigía que te observa intrigado...\n\n* [[Hablar con el vigía|1]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 6,
+            name: "5",
+            content: `El calor del hogar de la posada te reconforta de inmediato. El tabernero te saluda con un gesto amigable...\n\n* [[Preguntar por rumores y leyendas locales|1]]`,
+            tags: [],
+            omitted: false
+          }
+        );
+      } else {
+        starterPassages.push(
+          {
+            id: 2,
+            name: "Inicio",
+            content: `El viaje comienza aquí. Este es el primer fragmento de tu historia interactiva.\n\nPuedes crear bifurcaciones fácilmente escribiendo el texto del enlace entre corchetes dobles, por ejemplo: \`[[Continuar|Capítulo 1]]\`.\n\n* [[Comenzar la aventura|Capítulo 1]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 3,
+            name: "Capítulo 1",
+            content: `La primera gran decisión aguarda al protagonista...\n\n* [[Tomar una decisión valiente|Capítulo 2]]\n* [[Regresar al principio|Inicio]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 4,
+            name: "Capítulo 2",
+            content: `Tu valentía te abre nuevos horizontes y desafíos inesperados...\n\n* [[Concluir la historia con éxito|Final]]`,
+            tags: [],
+            omitted: false
+          },
+          {
+            id: 5,
+            name: "Final",
+            content: `¡Has completado con éxito este recorrido!\n\n* [[Reiniciar aventura|Inicio]]`,
+            tags: ['win'],
+            omitted: false
+          }
+        );
+      }
+    } else {
+      starterPassages.push({
+        id: 2,
+        name: mode === 'paragraphs' ? "1" : "Inicio",
+        content: mode === 'paragraphs'
+          ? "Escribe aquí el primer párrafo de tu aventura...\n\n* [[Continuar|2]]"
+          : "Escribe aquí el comienzo de tu historia...",
+        tags: [],
+        omitted: false
+      });
+    }
+
+    const initialEpubData: EpubContent = {
+      title: projTitle,
+      author: currentUser?.displayName || currentUser?.email || 'Autor',
+      passages: starterPassages,
+      footnotes: {},
+      images: []
+    };
+
+    const initialConfig: AppConfig = {
+      theme: 'parchment',
+      customCss: DEFAULT_CSS,
+      imageMappings: {},
+      features: { useMenu: true, useSaveSystem: true },
+      bgAudio: '',
+      useAudio: true
+    };
+
+    setEpubData(initialEpubData);
+    setConfig(initialConfig);
+    setFileName(projTitle);
+    setConversionMode(mode);
+    setCurrentProjectId(newId);
+    setStatus({ step: 'complete', message: 'Proyecto en blanco creado.' });
+
+    // Guardar inmediatamente en localStorage
+    const newMeta: ProjectMetadata = {
+      id: newId,
+      name: projTitle,
+      lastModified: new Date().toISOString(),
+      mode: mode
+    };
+    const updatedProjects = [newMeta, ...projects.filter(p => p.id !== newId)];
+    setProjects(updatedProjects);
+    localStorage.setItem(PROJECTS_LIST_KEY, JSON.stringify(updatedProjects));
+    localStorage.setItem(`${PROJECT_PREFIX}${newId}`, JSON.stringify({
+      epubData: initialEpubData,
+      config: initialConfig,
+      fileName: projTitle,
+      conversionMode: mode
+    }));
+
+    showCloudToast(`¡Proyecto "${projTitle}" creado! Listo para escribir.`);
   };
 
   const scrollToPassage = (id: number) => {
@@ -1114,10 +1281,48 @@ const App: React.FC = () => {
           </header>
 
           <div className="grid md:grid-cols-3 gap-10">
-            <div className="md:col-span-2 space-y-8">
-              <h2 className="text-xl font-bold flex items-center gap-3 text-slate-800">
-                <Layout size={20} className="text-amber-600" /> Nuevo Proyecto
-              </h2>
+            <div className="md:col-span-2 space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold flex items-center gap-3 text-slate-800">
+                  <Layout size={20} className="text-amber-600" /> Nuevo Proyecto
+                </h2>
+              </div>
+
+              {/* OPCIÓN DESTACADA: ESCRIBIR DESDE CERO */}
+              <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-slate-50 border-2 border-amber-300/90 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-sm hover:border-amber-400 transition-all group">
+                <div className="flex items-start gap-4">
+                  <div className="p-3 bg-amber-500 text-white rounded-2xl shadow-md shrink-0 group-hover:scale-105 transition-transform">
+                    <PenLine size={24} />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-extrabold text-slate-800 text-base">Escribir Historia desde Cero</h3>
+                      <span className="text-[10px] bg-amber-200 text-amber-900 font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
+                        Recomendado
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed max-w-xl">
+                      Crea tu librojuego o novela interactiva directamente en el editor sin necesidad de un ePub previo. Aprovecha el mapa dinámico de decisiones, sistema de guardado, sonido y exportación HTML.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    setNewProjectInitialMode('paragraphs');
+                    setIsNewProjectModalOpen(true);
+                  }}
+                  className="px-5 py-3 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                >
+                  <Sparkles size={15} />
+                  <span>Empezar en Blanco</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-4 my-1">
+                <div className="h-px bg-slate-200 flex-1"></div>
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">o importar desde archivo</span>
+                <div className="h-px bg-slate-200 flex-1"></div>
+              </div>
               
               <div className="grid sm:grid-cols-2 gap-6">
                 <button 
@@ -1147,15 +1352,30 @@ const App: React.FC = () => {
                       <p className="text-slate-600 font-bold uppercase tracking-widest text-xs">{status.message || 'Analizando...'}</p>
                     </div>
                   ) : (
-                    <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 hover:border-amber-400 hover:bg-amber-50 transition-all cursor-pointer relative group text-center">
+                    <div className="border-2 border-dashed border-slate-200 rounded-2xl p-10 hover:border-amber-400 hover:bg-amber-50 transition-all relative group text-center">
                       <input type="file" accept=".epub" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                      <div className="bg-slate-100 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:bg-amber-100 group-hover:text-amber-600 text-slate-400 transition-colors">
+                      <div className="bg-slate-100 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:bg-amber-100 group-hover:text-amber-600 text-slate-400 transition-colors">
                         <FileUp className="w-8 h-8" />
                       </div>
                       <p className="font-bold text-slate-800 text-lg">Seleccionar archivo ePub</p>
-                      <p className="text-slate-400 text-sm mt-2">
+                      <p className="text-slate-400 text-sm mt-1">
                         Procesando como: <span className="text-amber-600 font-black uppercase tracking-wider">{conversionMode === 'pages' ? 'MODO PÁGINAS' : 'MODO PÁRRAFOS'}</span>
                       </p>
+
+                      <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-center gap-2 text-xs text-slate-500 relative z-20">
+                        <span>¿Prefieres escribir directamente sin un archivo ePub?</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewProjectInitialMode(conversionMode || 'paragraphs');
+                            setIsNewProjectModalOpen(true);
+                          }}
+                          className="font-bold text-amber-600 hover:text-amber-700 underline cursor-pointer"
+                        >
+                          Crear en blanco en este modo ➔
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1335,6 +1555,12 @@ const App: React.FC = () => {
           onClose={() => setIsAdminModalOpen(false)}
           onNotice={(msg) => showCloudToast(msg)}
         />
+        <NewProjectModal
+          isOpen={isNewProjectModalOpen}
+          initialMode={newProjectInitialMode}
+          onClose={() => setIsNewProjectModalOpen(false)}
+          onCreate={handleCreateBlankProject}
+        />
       </div>
     );
   }
@@ -1367,14 +1593,36 @@ const App: React.FC = () => {
              <Home className="w-5 h-5" />
           </button>
           <div className="flex flex-col">
-            <h1 className="font-bold text-sm text-slate-800">ePub2Twine Editor</h1>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={fileName}
+                onChange={(e) => setFileName(e.target.value)}
+                title="Haz clic para renombrar la aventura"
+                placeholder="Nombre del proyecto..."
+                className="font-bold text-sm text-slate-800 bg-transparent border-b border-dashed border-transparent hover:border-slate-300 focus:border-amber-500 outline-none max-w-[180px] sm:max-w-xs transition-colors"
+              />
+              <span className={`text-[9px] uppercase font-black px-1.5 py-0.5 rounded ${conversionMode === 'pages' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>
+                {conversionMode === 'pages' ? 'Páginas' : 'Párrafos'}
+              </span>
+            </div>
             <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold tracking-widest">
-              <span>{fileName}</span>
-              {lastSaved && <span className="flex items-center gap-1"><History size={10} /> {lastSaved}</span>}
+              {lastSaved ? <span className="flex items-center gap-1"><History size={10} /> {lastSaved}</span> : <span>Sin guardar</span>}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => {
+              setNewProjectInitialMode(conversionMode || 'paragraphs');
+              setIsNewProjectModalOpen(true);
+            }}
+            className="px-2.5 py-1.5 bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+            title="Crear otro proyecto desde cero"
+          >
+            <PenLine size={13} className="text-amber-600" />
+            <span className="hidden md:inline">Nuevo Proyecto</span>
+          </button>
           {isAdminUser && (
             <button
               onClick={() => setIsAdminModalOpen(true)}
@@ -1569,6 +1817,15 @@ const App: React.FC = () => {
                         {/* Fila inferior: Barra de herramientas (configuraciones a la izquierda, acciones a la derecha) */}
                         <div className="flex items-center justify-between gap-3 flex-wrap border-t border-slate-100/85 pt-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => insertLinkIntoPassage(p.id)}
+                              title="Añadir una opción o bifurcación [[...]] a este pasaje"
+                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-900 border border-slate-200/80 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
+                            >
+                              <span>🔗</span>
+                              <span>+ Enlace</span>
+                            </button>
                           {(() => {
                             const isMap = p.tags?.includes('map');
                             const linkedMaps = p.tags?.filter(t => t.startsWith('maplnk-')).map(t => decodeURIComponent(t.substring(7))) || [];
@@ -1967,6 +2224,18 @@ const App: React.FC = () => {
                     </div>
                   </div>
                 ))}
+
+                <div className="pt-4 pb-8 flex justify-center">
+                  <button 
+                    onClick={() => insertPassage(epubData?.passages.length || 0)} 
+                    className="w-full py-4 bg-white hover:bg-amber-50/70 border-2 border-dashed border-amber-300 hover:border-amber-400 text-amber-900 rounded-3xl font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-xs transition-all active:scale-[0.99] cursor-pointer group"
+                  >
+                    <div className="w-7 h-7 rounded-full bg-amber-100 group-hover:bg-amber-200 text-amber-700 flex items-center justify-center transition-colors">
+                      <Plus size={16} />
+                    </div>
+                    <span>Añadir Nuevo Pasaje al Final</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -2262,6 +2531,12 @@ const App: React.FC = () => {
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
         onNotice={(msg) => showCloudToast(msg)}
+      />
+      <NewProjectModal
+        isOpen={isNewProjectModalOpen}
+        initialMode={newProjectInitialMode}
+        onClose={() => setIsNewProjectModalOpen(false)}
+        onCreate={handleCreateBlankProject}
       />
     </div>
   );
