@@ -1,0 +1,41 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile representing registered author",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "Display name of the author" },
+        "createdAt": { "type": "string", "description": "Creation timestamp in ISO format" }
+      },
+      "required": ["id", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Saved ePub2Twine interactive fiction project",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the project" },
+        "name": { "type": "string", "description": "Title or file name of the project" },
+        "mode": { "type": "string", "description": "Conversion mode (pages or paragraphs)" },
+        "ownerId": { "type": "string", "description": "UID of the owner author" },
+        "createdAt": { "type": "string", "description": "Creation ISO date string" },
+        "lastModified": { "type": "string", "description": "Last modification ISO date string" },
+        "projectData": { "type": "string", "description": "Serialized JSON string containing epub passages, settings, and themes" }
+      },
+      "required": ["id", "name", "ownerId", "lastModified", "projectData"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": "Project",
+      "description": "User private projects stored in the cloud"
+    }
+  }
+}

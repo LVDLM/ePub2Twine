@@ -5,11 +5,22 @@ import {
   ImageIcon, Play, Edit3, 
   Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
-  HelpCircle, Map, CheckCircle2, Music
+  HelpCircle, Map, CheckCircle2, Music,
+  Cloud, UploadCloud, LogOut, RefreshCw, Check
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml } from './services/twineGenerator';
 import { importTwineHtml } from './services/twineImporter';
+import { 
+  loginWithGoogle, 
+  logout, 
+  subscribeToAuth, 
+  saveCloudProject, 
+  listCloudProjects, 
+  deleteCloudProject,
+  CloudProjectRecord 
+} from './services/firebase';
+import { User } from 'firebase/auth';
 import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
 import { ParagraphMap } from './src/components/ParagraphMap';
 
@@ -92,6 +103,14 @@ const App: React.FC = () => {
   const [faqTab, setFaqTab] = useState<'import' | 'links' | 'images' | 'maps' | 'menu' | 'audio' | 'author_tips'>('import');
   const [emptyPassagesInfo, setEmptyPassagesInfo] = useState<{ count: number, originalPassages: any[] } | null>(null);
   
+  // Firebase Auth & Cloud Sync States
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [cloudProjects, setCloudProjects] = useState<CloudProjectRecord[]>([]);
+  const [projectsTab, setProjectsTab] = useState<'local' | 'cloud'>('local');
+  const [isCloudLoading, setIsCloudLoading] = useState(false);
+  const [isSavingToCloud, setIsSavingToCloud] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState<string | null>(null);
+
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const [config, setConfig] = useState<AppConfig>({
@@ -112,6 +131,167 @@ const App: React.FC = () => {
     if (!epubData) return [];
     return epubData.passages.filter(p => p.tags?.includes('item') && p.name);
   }, [epubData]);
+
+  // Firebase auth listener
+  useEffect(() => {
+    const unsubscribe = subscribeToAuth((user) => {
+      setCurrentUser(user);
+      if (user) {
+        fetchCloudProjects(user.uid);
+      } else {
+        setCloudProjects([]);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const fetchCloudProjects = async (uid: string) => {
+    setIsCloudLoading(true);
+    try {
+      const records = await listCloudProjects(uid);
+      setCloudProjects(records);
+    } catch (err) {
+      console.error("Error al cargar proyectos de la nube:", err);
+    } finally {
+      setIsCloudLoading(false);
+    }
+  };
+
+  const showCloudToast = (msg: string) => {
+    setCloudMessage(msg);
+    setTimeout(() => {
+      setCloudMessage(null);
+    }, 4500);
+  };
+
+  const handleLogin = async () => {
+    try {
+      const user = await loginWithGoogle();
+      if (user) {
+        await fetchCloudProjects(user.uid);
+        showCloudToast(`¡Sesión iniciada como ${user.displayName || user.email}!`);
+      }
+    } catch (err: any) {
+      console.error(err);
+      showCloudToast("No se pudo iniciar sesión con Google.");
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      setCurrentUser(null);
+      setCloudProjects([]);
+      showCloudToast("Sesión cerrada.");
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleSaveToCloud = async (explicit = true) => {
+    if (!epubData || !currentProjectId) return;
+    let user = currentUser;
+    if (!user) {
+      try {
+        user = await loginWithGoogle();
+      } catch (err) {
+        showCloudToast("Se requiere iniciar sesión para guardar en la nube.");
+        return;
+      }
+    }
+    if (!user) return;
+
+    setIsSavingToCloud(true);
+    try {
+      await saveCloudProject(user.uid, {
+        id: currentProjectId,
+        name: fileName,
+        mode: conversionMode || 'pages',
+        projectData: { epubData, config, fileName, conversionMode }
+      });
+      await fetchCloudProjects(user.uid);
+      setLastSaved(new Date().toLocaleTimeString() + ' (Nube)');
+      if (explicit) {
+        showCloudToast("¡Proyecto guardado en la nube con éxito! ☁️");
+      }
+    } catch (err) {
+      console.error(err);
+      showCloudToast("Error al guardar en Firestore.");
+    } finally {
+      setIsSavingToCloud(false);
+    }
+  };
+
+  const uploadLocalProjectToCloud = async (projId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    let user = currentUser;
+    if (!user) {
+      try {
+        user = await loginWithGoogle();
+      } catch (e) {
+        return;
+      }
+    }
+    if (!user) return;
+
+    const dataRaw = localStorage.getItem(`${PROJECT_PREFIX}${projId}`);
+    if (!dataRaw) return;
+    try {
+      const parsed = JSON.parse(dataRaw);
+      await saveCloudProject(user.uid, {
+        id: projId,
+        name: parsed.fileName || 'Sin título',
+        mode: parsed.conversionMode || 'pages',
+        projectData: parsed
+      });
+      await fetchCloudProjects(user.uid);
+      showCloudToast(`"${parsed.fileName || 'Proyecto'}" subido a la nube.`);
+    } catch (err) {
+      console.error(err);
+      showCloudToast("Error al subir a la nube.");
+    }
+  };
+
+  const loadCloudProject = (record: CloudProjectRecord) => {
+    try {
+      const parsed = JSON.parse(record.projectData);
+      const { epubData: loadedEpub, config: loadedConfig, fileName: loadedName, conversionMode: loadedMode } = parsed;
+
+      if (loadedEpub && Array.isArray(loadedEpub.passages)) {
+        loadedEpub.passages = migratePassagesCharacteristics(loadedEpub.passages);
+      }
+
+      const normalizedConfig = {
+        ...loadedConfig,
+        features: (loadedConfig && loadedConfig.features) ? loadedConfig.features : { useMenu: true, useSaveSystem: true }
+      };
+
+      setEpubData(loadedEpub);
+      setConfig(normalizedConfig);
+      setFileName(loadedName || record.name);
+      setConversionMode(loadedMode || record.mode || 'pages');
+      setCurrentProjectId(record.id);
+      setStatus({ step: 'complete', message: 'Proyecto en la nube cargado.' });
+      showCloudToast(`Cargado desde la nube: ${record.name}`);
+    } catch (err) {
+      console.error("Error al cargar proyecto de la nube:", err);
+      showCloudToast("Error al leer el proyecto de la nube.");
+    }
+  };
+
+  const handleDeleteCloudProject = async (record: CloudProjectRecord, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    if (!confirm(`¿Eliminar "${record.name}" de la nube de forma permanente?`)) return;
+    try {
+      await deleteCloudProject(currentUser.uid, record.id);
+      await fetchCloudProjects(currentUser.uid);
+      showCloudToast("Proyecto eliminado de la nube.");
+    } catch (err) {
+      console.error(err);
+      showCloudToast("No se pudo eliminar de la nube.");
+    }
+  };
 
   // Cargar lista de proyectos al inicio
   useEffect(() => {
@@ -142,9 +322,12 @@ const App: React.FC = () => {
     if (!epubData || !currentProjectId) return;
     const timeoutId = setTimeout(() => {
       saveProject(false);
-    }, 3000);
+      if (currentUser) {
+        handleSaveToCloud(false);
+      }
+    }, 4000);
     return () => clearTimeout(timeoutId);
-  }, [epubData, config, fileName, conversionMode, currentProjectId]);
+  }, [epubData, config, fileName, conversionMode, currentProjectId, currentUser]);
 
   const saveProject = (explicit = true) => {
     if (!epubData || !currentProjectId) return;
@@ -171,7 +354,7 @@ const App: React.FC = () => {
     localStorage.setItem(PROJECTS_LIST_KEY, JSON.stringify(updatedProjects));
     setLastSaved(new Date().toLocaleTimeString());
     if (explicit) {
-      alert("Proyecto guardado correctamente.");
+      showCloudToast("Proyecto guardado localmente.");
     }
   };
 
@@ -828,30 +1011,71 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-900">
         <div className="max-w-6xl w-full">
-          <header className="mb-12 text-center relative flex flex-col items-center">
-            <div className="absolute right-0 top-0 hidden md:block">
-              <button 
-                onClick={() => setIsFaqOpen(true)}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-amber-100/60 hover:border-amber-300 text-slate-700 hover:text-amber-900 rounded-2xl font-bold text-sm transition-all shadow-md border border-slate-200/80 cursor-pointer"
-              >
-                <HelpCircle className="w-5 h-5 text-amber-500" />
-                Guía & F.A.Q.
-              </button>
+          <header className="mb-10 text-center relative flex flex-col items-center">
+            {/* Top Bar with FAQ and User Profile / Cloud Login */}
+            <div className="w-full flex items-center justify-between mb-4">
+              <div className="text-left">
+                {currentUser && (
+                  <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Nube Conectada
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2.5">
+                {currentUser ? (
+                  <div className="flex items-center gap-2 bg-white border border-slate-200 shadow-sm px-3 py-1.5 rounded-2xl">
+                    {currentUser.photoURL ? (
+                      <img src={currentUser.photoURL} alt={currentUser.displayName || ''} className="w-6 h-6 rounded-full" />
+                    ) : (
+                      <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
+                        {(currentUser.displayName || currentUser.email || 'U')[0].toUpperCase()}
+                      </div>
+                    )}
+                    <span className="text-xs font-bold text-slate-700 hidden sm:inline max-w-[130px] truncate">
+                      {currentUser.displayName || currentUser.email}
+                    </span>
+                    <button 
+                      onClick={handleLogout}
+                      title="Cerrar sesión de la nube"
+                      className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <LogOut size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <button 
+                    onClick={handleLogin}
+                    className="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 shadow-sm transition-all cursor-pointer hover:border-amber-400 active:scale-95"
+                    title="Inicia sesión con Google para sincronizar tus proyectos en la nube"
+                  >
+                    <Cloud size={15} className="text-amber-500" />
+                    <span>Conectar Nube</span>
+                  </button>
+                )}
+
+                <button 
+                  onClick={() => setIsFaqOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-amber-100/60 hover:border-amber-300 text-slate-700 hover:text-amber-900 rounded-2xl font-bold text-xs transition-all shadow-sm border border-slate-200 cursor-pointer"
+                >
+                  <HelpCircle className="w-4 h-4 text-amber-500" />
+                  Guía & F.A.Q.
+                </button>
+              </div>
             </div>
             
-            <div className="inline-flex p-3 bg-amber-100 rounded-2xl mb-4 shadow-sm"><Sparkles className="w-10 h-10 text-amber-600" /></div>
             <h1 className="text-4xl font-extrabold text-slate-900 mb-2 tracking-tight animate-pulse">ePub2Twine</h1>
             <p className="text-slate-500 font-medium italic">Transforma tu ePub en una aventura interactiva</p>
 
-            <div className="mt-4 md:hidden">
-              <button 
-                onClick={() => setIsFaqOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-amber-100/60 text-slate-700 hover:text-amber-900 rounded-xl font-bold text-xs transition-all shadow-sm border border-slate-200 cursor-pointer"
-              >
-                <HelpCircle className="w-4 h-4 text-amber-500" />
-                Guía & F.A.Q.
-              </button>
-            </div>
+            {cloudMessage && (
+              <div className="mt-4 px-4 py-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in duration-200 shadow-sm">
+                <Check size={14} className="text-amber-600" />
+                <span>{cloudMessage}</span>
+                <button onClick={() => setCloudMessage(null)} className="text-amber-400 hover:text-amber-800 ml-1 cursor-pointer">
+                  <X size={12} />
+                </button>
+              </div>
+            )}
           </header>
 
           <div className="grid md:grid-cols-3 gap-10">
@@ -925,34 +1149,140 @@ const App: React.FC = () => {
             </div>
 
             <div className="bg-white rounded-[2rem] shadow-xl border border-slate-100 p-8 flex flex-col h-full max-h-[600px]">
-              <h2 className="text-xl font-bold mb-8 flex items-center gap-3 text-slate-800">
-                <History size={20} className="text-amber-600" /> Recientes
-              </h2>
-              <div className="flex-1 overflow-y-auto space-y-4 pr-3 custom-scrollbar">
-                {projects.length > 0 ? projects.sort((a,b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()).map(p => (
-                  <div key={p.id} onClick={() => loadProject(p.id)} className="group bg-slate-50 p-5 rounded-2xl border border-transparent hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
-                    <div className="overflow-hidden">
-                      <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-950 transition-colors">{p.name}</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <span className={`text-[10px] uppercase font-black px-1.5 py-0.5 rounded ${p.mode === 'pages' ? 'bg-amber-200 text-amber-700' : 'bg-indigo-200 text-indigo-700'}`}>
-                          {p.mode}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase">
-                          {new Date(p.lastModified).toLocaleDateString()}
-                        </span>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-bold flex items-center gap-2 text-slate-800">
+                  <History size={18} className="text-amber-600" /> Proyectos
+                </h2>
+                {/* Tabs Local vs Cloud */}
+                <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                  <button
+                    onClick={() => setProjectsTab('local')}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${projectsTab === 'local' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  >
+                    Locales ({projects.length})
+                  </button>
+                  <button
+                    onClick={() => {
+                      setProjectsTab('cloud');
+                      if (currentUser) fetchCloudProjects(currentUser.uid);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${projectsTab === 'cloud' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                  >
+                    <Cloud size={13} className={projectsTab === 'cloud' ? 'text-amber-500' : ''} />
+                    Nube ({cloudProjects.length})
+                  </button>
+                </div>
+              </div>
+
+              {projectsTab === 'local' ? (
+                <div className="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+                  {projects.length > 0 ? projects.sort((a,b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()).map(p => (
+                    <div key={p.id} onClick={() => loadProject(p.id)} className="group bg-slate-50 p-4 rounded-2xl border border-transparent hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
+                      <div className="overflow-hidden flex-1 mr-2">
+                        <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-950 transition-colors">{p.name}</p>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <span className={`text-[10px] uppercase font-black px-1.5 py-0.5 rounded ${p.mode === 'pages' ? 'bg-amber-200 text-amber-700' : 'bg-indigo-200 text-indigo-700'}`}>
+                            {p.mode}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-bold uppercase">
+                            {new Date(p.lastModified).toLocaleDateString()}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => uploadLocalProjectToCloud(p.id, e)}
+                          title="Subir copia a la Nube (Firestore)"
+                          className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-100 rounded-lg transition-all"
+                        >
+                          <UploadCloud size={16} />
+                        </button>
+                        <button 
+                          onClick={(e) => deleteProject(p.id, e)} 
+                          title="Eliminar de almacenamiento local"
+                          className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
+                        >
+                          <Trash2 size={16} />
+                        </button>
                       </div>
                     </div>
-                    <button onClick={(e) => deleteProject(p.id, e)} className="p-2 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                )) : (
-                  <div className="text-center py-20">
-                    <History className="w-12 h-12 text-slate-100 mx-auto mb-4" />
-                    <p className="text-slate-300 font-medium text-sm">No hay proyectos guardados.</p>
-                  </div>
-                )}
-              </div>
+                  )) : (
+                    <div className="text-center py-16 text-slate-400">
+                      <History className="w-10 h-10 mx-auto mb-2 opacity-30 text-slate-400" />
+                      <p className="text-xs font-semibold">No hay proyectos locales guardados.</p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* TAB CLOUD */
+                <div className="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar flex flex-col">
+                  {!currentUser ? (
+                    <div className="my-auto text-center p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                      <Cloud size={36} className="text-amber-500 mx-auto mb-3" />
+                      <h4 className="font-extrabold text-slate-800 text-sm mb-1">Guarda en la Nube</h4>
+                      <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                        Conecta tu cuenta de Google para almacenar tus librojuegos en la nube de forma segura y acceder desde cualquier lugar.
+                      </p>
+                      <button
+                        onClick={handleLogin}
+                        className="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <Cloud size={15} /> Iniciar sesión con Google
+                      </button>
+                    </div>
+                  ) : isCloudLoading ? (
+                    <div className="py-20 flex flex-col items-center justify-center text-slate-400">
+                      <Loader2 size={26} className="animate-spin text-amber-500 mb-2" />
+                      <p className="text-xs font-semibold">Cargando proyectos en la nube...</p>
+                    </div>
+                  ) : cloudProjects.length > 0 ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 font-semibold">
+                        <span>Almacenados en Firestore</span>
+                        <button 
+                          onClick={() => fetchCloudProjects(currentUser.uid)} 
+                          className="hover:text-amber-600 flex items-center gap-1 cursor-pointer"
+                        >
+                          <RefreshCw size={11} /> Refrescar
+                        </button>
+                      </div>
+                      {cloudProjects.map(cp => (
+                        <div key={cp.id} onClick={() => loadCloudProject(cp)} className="group bg-slate-50 p-4 rounded-2xl border border-transparent hover:border-amber-300 hover:bg-amber-50 cursor-pointer transition-all flex items-center justify-between">
+                          <div className="overflow-hidden flex-1 mr-2">
+                            <p className="font-bold text-sm text-slate-800 truncate group-hover:text-amber-950 transition-colors flex items-center gap-1.5">
+                              <Cloud size={13} className="text-amber-500 shrink-0" />
+                              <span className="truncate">{cp.name}</span>
+                            </p>
+                            <div className="flex items-center gap-2 mt-1.5">
+                              <span className={`text-[10px] uppercase font-black px-1.5 py-0.5 rounded ${cp.mode === 'pages' ? 'bg-amber-200 text-amber-700' : 'bg-indigo-200 text-indigo-700'}`}>
+                                {cp.mode}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-bold uppercase">
+                                {new Date(cp.lastModified).toLocaleDateString()}
+                              </span>
+                            </div>
+                          </div>
+                          <button 
+                            onClick={(e) => handleDeleteCloudProject(cp, e)} 
+                            title="Eliminar de la nube"
+                            className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="my-auto text-center py-10 text-slate-400">
+                      <Cloud size={32} className="mx-auto mb-2 opacity-30 text-amber-500" />
+                      <p className="text-xs font-semibold">No tienes proyectos en la nube aún</p>
+                      <p className="text-[11px] text-slate-400 mt-1 max-w-xs mx-auto">
+                        Abre un proyecto local y pulsa el botón <strong className="text-amber-600">☁️ Subir</strong> o guárdalo directamente en el editor.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -985,8 +1315,8 @@ const App: React.FC = () => {
 
       <header className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-4">
-          <button onClick={resetToHome} className="p-2 hover:bg-slate-50 rounded-xl text-amber-600 transition-all">
-             <Sparkles className="w-5 h-5" />
+          <button onClick={resetToHome} className="p-2 hover:bg-slate-50 rounded-xl text-amber-600 transition-all cursor-pointer" title="Volver al menú principal">
+             <Home className="w-5 h-5" />
           </button>
           <div className="flex flex-col">
             <h1 className="font-bold text-sm text-slate-800">ePub2Twine Editor</h1>
@@ -996,14 +1326,35 @@ const App: React.FC = () => {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {currentUser ? (
+            <button
+              onClick={() => handleSaveToCloud(true)}
+              disabled={isSavingToCloud}
+              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Guardar y sincronizar proyecto en la nube (Firestore)"
+            >
+              {isSavingToCloud ? <Loader2 size={14} className="animate-spin text-amber-600" /> : <Cloud size={14} className="text-amber-600" />}
+              <span>{isSavingToCloud ? 'Guardando...' : 'Guardar en Nube'}</span>
+            </button>
+          ) : (
+            <button
+              onClick={handleLogin}
+              className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Inicia sesión con Google para guardar en la nube"
+            >
+              <Cloud size={14} className="text-amber-500" />
+              <span>Conectar Nube</span>
+            </button>
+          )}
+
           <button 
             onClick={() => setIsFaqOpen(true)}
-            className="p-2 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-amber-800 transition-all flex items-center gap-1.5 px-3 py-2 text-xs font-semibold"
+            className="p-2 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-amber-800 transition-all flex items-center gap-1.5 px-3 py-2 text-xs font-semibold cursor-pointer"
           >
             <HelpCircle className="w-4 h-4 text-amber-500" /> Guía & F.A.Q.
           </button>
-          <button onClick={handleExport} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition-all active:scale-95">
+          <button onClick={handleExport} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer">
             <Download className="w-4 h-4" /> Exportar HTML
           </button>
         </div>
@@ -1829,6 +2180,15 @@ const App: React.FC = () => {
           )}
         </main>
       </div>
+      {cloudMessage && (
+        <div className="fixed bottom-6 right-6 z-[120] bg-slate-900/95 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs font-bold flex items-center gap-3 animate-in slide-in-from-bottom duration-200">
+          <Cloud size={16} className="text-amber-400" />
+          <span>{cloudMessage}</span>
+          <button onClick={() => setCloudMessage(null)} className="text-slate-400 hover:text-white cursor-pointer ml-1">
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {renderFaqModal()}
       {renderEmptyPassagesModal()}
     </div>
