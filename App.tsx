@@ -520,7 +520,7 @@ const App: React.FC = () => {
       id: newId,
       name: defaultName,
       content: conversionMode === 'paragraphs'
-        ? `Contenido de la sección ${defaultName}...\n\n* [[Continuar|...]]`
+        ? `Contenido de la sección ${defaultName}...\n\n[[Continuar|...]]`
         : "Escribe aquí el contenido del nuevo pasaje...",
       tags: [],
       omitted: false
@@ -534,8 +534,8 @@ const App: React.FC = () => {
     const targetPassage = epubData.passages.find(p => p.id === passageId);
     if (!targetPassage) return;
     const linkSnippet = conversionMode === 'paragraphs' 
-      ? "\n\n* [[Continuar a la siguiente sección|...]]" 
-      : "\n\n* [[Texto de la opción|NombreDelPasaje]]";
+      ? "\n\n[[Continuar a la siguiente sección|...]]" 
+      : "\n\n[[Texto de la opción|NombreDelPasaje]]";
     const newContent = (targetPassage.content || '') + linkSnippet;
     const updated = epubData.passages.map(p => p.id === passageId ? { ...p, content: newContent } : p);
     setEpubData({ ...epubData, passages: updated });
@@ -562,35 +562,35 @@ const App: React.FC = () => {
           {
             id: 2,
             name: "1",
-            content: `Te encuentras al inicio de tu aventura. La noche es cerrada y un viento gélido agita las ramas del viejo bosque.\n\nFrente a ti se bifurcan dos opciones:\n\n* [[Tomar el sendero de la izquierda hacia la vieja torre en ruinas|2]]\n* [[Avanzar por el camino empedrado hacia la aldea|3]]`,
+            content: `Te encuentras al inicio de tu aventura. La noche es cerrada y un viento gélido agita las ramas del viejo bosque.\n\nFrente a ti se bifurcan dos opciones:\n\n[[Tomar el sendero de la izquierda hacia la vieja torre en ruinas|2]]\n[[Avanzar por el camino empedrado hacia la aldea|3]]`,
             tags: [],
             omitted: false
           },
           {
             id: 3,
             name: "2",
-            content: `Subes con paso cauto por la colina hacia la torre en ruinas. Una silueta oscura parece moverse entre las sombras de las almenas...\n\n* [[Empuñar tu arma y avanzar sigilosamente|4]]\n* [[Regresar prudentemente sobre tus pasos|1]]`,
+            content: `Subes con paso cauto por la colina hacia la torre en ruinas. Una silueta oscura parece moverse entre las sombras de las almenas...\n\n[[Empuñar tu arma y avanzar sigilosamente|4]]\n[[Regresar prudentemente sobre tus pasos|1]]`,
             tags: [],
             omitted: false
           },
           {
             id: 4,
             name: "3",
-            content: `El camino empedrado te conduce a las puertas de la aldea. Una solitaria farola de gas ilumina el letrero de madera de la posada...\n\n* [[Entrar en la posada a buscar información|5]]\n* [[Regresar al cruce de caminos|1]]`,
+            content: `El camino empedrado te conduce a las puertas de la aldea. Una solitaria farola de gas ilumina el letrero de madera de la posada...\n\n[[Entrar en la posada a buscar información|5]]\n[[Regresar al cruce de caminos|1]]`,
             tags: [],
             omitted: false
           },
           {
             id: 5,
             name: "4",
-            content: `Al acercarte a la torre, descubres que la silueta pertenecía a un viejo vigía que te observa intrigado...\n\n* [[Hablar con el vigía|1]]`,
+            content: `Al acercarte a la torre, descubres que la silueta pertenecía a un viejo vigía que te observa intrigado...\n\n[[Hablar con el vigía|1]]`,
             tags: [],
             omitted: false
           },
           {
             id: 6,
             name: "5",
-            content: `El calor del hogar de la posada te reconforta de inmediato. El tabernero te saluda con un gesto amigable...\n\n* [[Preguntar por rumores y leyendas locales|1]]`,
+            content: `El calor del hogar de la posada te reconforta de inmediato. El tabernero te saluda con un gesto amigable...\n\n[[Preguntar por rumores y leyendas locales|1]]`,
             tags: [],
             omitted: false
           }
@@ -600,28 +600,28 @@ const App: React.FC = () => {
           {
             id: 2,
             name: "Inicio",
-            content: `El viaje comienza aquí. Este es el primer fragmento de tu historia interactiva.\n\nPuedes crear bifurcaciones fácilmente escribiendo el texto del enlace entre corchetes dobles, por ejemplo: \`[[Continuar|Capítulo 1]]\`.\n\n* [[Comenzar la aventura|Capítulo 1]]`,
+            content: `El viaje comienza aquí. Este es el primer fragmento de tu historia interactiva.\n\nPuedes crear bifurcaciones fácilmente escribiendo el texto del enlace entre corchetes dobles, por ejemplo: \`[[Continuar|Capítulo 1]]\`.\n\n[[Comenzar la aventura|Capítulo 1]]`,
             tags: [],
             omitted: false
           },
           {
             id: 3,
             name: "Capítulo 1",
-            content: `La primera gran decisión aguarda al protagonista...\n\n* [[Tomar una decisión valiente|Capítulo 2]]\n* [[Regresar al principio|Inicio]]`,
+            content: `La primera gran decisión aguarda al protagonista...\n\n[[Tomar una decisión valiente|Capítulo 2]]\n[[Regresar al principio|Inicio]]`,
             tags: [],
             omitted: false
           },
           {
             id: 4,
             name: "Capítulo 2",
-            content: `Tu valentía te abre nuevos horizontes y desafíos inesperados...\n\n* [[Concluir la historia con éxito|Final]]`,
+            content: `Tu valentía te abre nuevos horizontes y desafíos inesperados...\n\n[[Concluir la historia con éxito|Final]]`,
             tags: [],
             omitted: false
           },
           {
             id: 5,
             name: "Final",
-            content: `¡Has completado con éxito este recorrido!\n\n* [[Reiniciar aventura|Inicio]]`,
+            content: `¡Has completado con éxito este recorrido!\n\n[[Reiniciar aventura|Inicio]]`,
             tags: ['win'],
             omitted: false
           }
@@ -632,7 +632,7 @@ const App: React.FC = () => {
         id: 2,
         name: mode === 'paragraphs' ? "1" : "Inicio",
         content: mode === 'paragraphs'
-          ? "Escribe aquí el primer párrafo de tu aventura...\n\n* [[Continuar|2]]"
+          ? "Escribe aquí el primer párrafo de tu aventura...\n\n[[Continuar|2]]"
           : "Escribe aquí el comienzo de tu historia...",
         tags: [],
         omitted: false
