@@ -1783,7 +1783,7 @@ const App: React.FC = () => {
 
         <main className="flex-1 bg-slate-50/50 overflow-hidden relative">
           {activeTab === 'edit' && (
-            <div className="h-full overflow-y-auto p-8 scroll-smooth" id="editor-scroll-area">
+            <div className="h-full overflow-y-auto p-4 sm:p-6 md:p-8 scroll-smooth" id="editor-scroll-area">
               <div className="max-w-3xl mx-auto space-y-6 pb-24">
                 <div className="flex items-center justify-between mb-2">
                    <h2 className="text-xl font-bold text-slate-800 flex items-center gap-3">
@@ -1794,10 +1794,12 @@ const App: React.FC = () => {
                   </button>
                 </div>
 
-                {epubData?.passages.map((p, index) => (
-                  <div key={p.id} ref={el => { passageRefs.current[p.id] = el; }} className="group/passage">
-                    <div className={`bg-white rounded-3xl border-2 ${p.omitted ? 'opacity-50 border-slate-100 bg-slate-50/50' : 'border-slate-200 shadow-sm hover:shadow-md'} overflow-hidden transition-all duration-300`}>
-                      <div className="px-6 py-4 flex flex-col gap-3 bg-slate-50/30 border-b border-slate-100">
+                {epubData?.passages.map((p, index) => {
+                  const isAnyDropdownOpen = activeMapDropdown === p.id || activeItemDropdown === p.id || activeAudioDropdown === p.id;
+                  return (
+                  <div key={p.id} ref={el => { passageRefs.current[p.id] = el; }} className={`group/passage ${isAnyDropdownOpen ? 'relative z-30' : 'relative z-10'}`}>
+                    <div className={`bg-white rounded-3xl border-2 ${p.omitted ? 'opacity-50 border-slate-100 bg-slate-50/50' : 'border-slate-200 shadow-sm hover:shadow-md'} overflow-visible transition-all duration-300`}>
+                      <div className={`px-6 py-4 flex flex-col gap-3 bg-slate-50/30 border-b border-slate-100 ${p.omitted ? 'rounded-3xl' : 'rounded-t-3xl'}`}>
                         {/* Fila superior: ID y Nombre del Pasaje (ocupa todo el ancho disponible) */}
                         <div className="flex items-center gap-4 w-full">
                           <span className="text-[10px] font-black text-slate-300 uppercase tracking-tighter w-8 flex items-center justify-center bg-slate-200/50 h-5 rounded font-mono">#{p.id}</span>
@@ -1893,7 +1895,7 @@ const App: React.FC = () => {
                                         className="fixed inset-0 z-40 bg-transparent" 
                                         onClick={() => setActiveMapDropdown(null)}
                                       />
-                                      <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 max-h-60 overflow-y-auto">
+                                      <div className="absolute left-0 top-full mt-2 w-64 max-w-[calc(100vw-3rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-50 max-h-60 overflow-y-auto">
                                         <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">Entregar Mapas:</div>
                                         {mapPassages.length === 0 ? (
                                           <div className="text-slate-400 text-xs py-1 italic">No hay pasajes marcados como mapa.</div>
@@ -2005,7 +2007,7 @@ const App: React.FC = () => {
                                         className="fixed inset-0 z-40 bg-transparent" 
                                         onClick={() => setActiveItemDropdown(null)}
                                       />
-                                      <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 z-50 max-h-60 overflow-y-auto">
+                                      <div className="absolute left-0 top-full mt-2 w-64 max-w-[calc(100vw-3rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-50 max-h-60 overflow-y-auto">
                                         <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">Entregar Objetos:</div>
                                         {itemPassages.length === 0 ? (
                                           <div className="text-slate-400 text-xs py-1 italic">No hay pasajes marcados como objeto.</div>
@@ -2092,7 +2094,7 @@ const App: React.FC = () => {
                                         className="fixed inset-0 z-40 bg-transparent" 
                                         onClick={() => setActiveAudioDropdown(null)}
                                       />
-                                      <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl p-4 z-50">
+                                      <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-3rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
                                         <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">
                                           Sonido del Párrafo:
                                         </div>
@@ -2205,7 +2207,7 @@ const App: React.FC = () => {
                             const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, content: e.target.value } : x);
                             setEpubData({ ...epubData!, passages: newPassages });
                           }} 
-                          className="w-full min-h-[250px] p-8 font-serif text-lg outline-none bg-white leading-relaxed text-slate-700 resize-y focus:bg-amber-50/5 transition-all" 
+                          className="w-full min-h-[250px] p-8 font-serif text-lg outline-none bg-white leading-relaxed text-slate-700 resize-y focus:bg-amber-50/5 transition-all rounded-b-3xl" 
                           placeholder="Escribe el contenido del pasaje aquí..."
                         />
                       )}
@@ -2223,7 +2225,7 @@ const App: React.FC = () => {
                       </button>
                     </div>
                   </div>
-                ))}
+                );})}
 
                 <div className="pt-4 pb-8 flex justify-center">
                   <button 
