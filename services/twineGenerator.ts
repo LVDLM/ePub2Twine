@@ -672,7 +672,16 @@ const Engine = {
         }
         this.updateAudioButton();
 
+        if (this.currentPassageLoop) {
+            this.currentPassageLoop.pause();
+            this.currentPassageLoop = null;
+            this.currentPassageLoopPath = '';
+        }
+
         if (this.globalBgPath) {
+            if (this.bgMusic) {
+                this.bgMusic.pause();
+            }
             this.bgMusic = new Audio(this.globalBgPath);
             this.bgMusic.loop = true;
             if (!this.isMuted) {
@@ -733,13 +742,35 @@ const Engine = {
 
         const loopTag = tagsList.find(t => t.startsWith('sndloop-'));
         const sfxTag = tagsList.find(t => t.startsWith('sndsfx-'));
+        const hasStop = tagsList.includes('sndstop');
+        const hasRestore = tagsList.includes('sndrestore');
 
         const loopPath = loopTag ? decodeURIComponent(loopTag.substring(8)) : '';
         const sfxPath = sfxTag ? decodeURIComponent(sfxTag.substring(7)) : '';
 
-        // 1. Música en loop específica para este pasaje
-        if (loopPath) {
-            // Pausar música de fondo general si existe
+        // 1. Música en loop específica para este pasaje o instrucciones de parada/retorno
+        if (hasStop) {
+            // El autor indicó finalizar/detener la música en este pasaje (silencio)
+            if (this.currentPassageLoop) {
+                this.currentPassageLoop.pause();
+                this.currentPassageLoop = null;
+                this.currentPassageLoopPath = '';
+            }
+            if (this.bgMusic) {
+                this.bgMusic.pause();
+            }
+        } else if (hasRestore) {
+            // El autor indicó volver a la música general de fondo
+            if (this.currentPassageLoop) {
+                this.currentPassageLoop.pause();
+                this.currentPassageLoop = null;
+                this.currentPassageLoopPath = '';
+            }
+            if (this.bgMusic && !this.isMuted) {
+                this.playAudioGracefully(this.bgMusic);
+            }
+        } else if (loopPath) {
+            // Iniciar o cambiar música de pasaje
             if (this.bgMusic) this.bgMusic.pause();
 
             if (this.currentPassageLoopPath !== loopPath) {
@@ -751,16 +782,17 @@ const Engine = {
                 this.currentPassageLoopPath = loopPath;
                 this.playAudioGracefully(this.currentPassageLoop);
             } else {
-                this.playAudioGracefully(this.currentPassageLoop);
+                // Es la misma pista: asegurar que siga sonando de manera continua
+                if (this.currentPassageLoop && this.currentPassageLoop.paused && !this.isMuted) {
+                    this.playAudioGracefully(this.currentPassageLoop);
+                }
             }
         } else {
-            // Detener bucles de párrafo, volver al general si aplica
-            if (this.currentPassageLoop) {
-                this.currentPassageLoop.pause();
-                this.currentPassageLoop = null;
-                this.currentPassageLoopPath = '';
-            }
-            if (this.bgMusic && !this.isMuted) {
+            // Pasaje normal sin etiqueta de audio:
+            // CONTINUAR la música activa (el bucle del pasaje previo sigue sonando ininterrumpidamente)
+            if (this.currentPassageLoop && this.currentPassageLoop.paused && !this.isMuted) {
+                this.playAudioGracefully(this.currentPassageLoop);
+            } else if (!this.currentPassageLoop && this.bgMusic && this.bgMusic.paused && !this.isMuted) {
                 this.playAudioGracefully(this.bgMusic);
             }
         }
@@ -1173,7 +1205,8 @@ const Engine = {
         localStorage.setItem('epub2twine_save_${ifid}', JSON.stringify({ 
             current: this.history[this.history.length-1],
             savedMaps: this.savedMaps,
-            savedItems: this.savedItems
+            savedItems: this.savedItems,
+            currentPassageLoopPath: this.currentPassageLoopPath
         }));
         this.showAlert("Partida Guardada", "Tu progreso actual ha sido guardado de forma segura en tu navegador.");
     },
@@ -1185,6 +1218,14 @@ const Engine = {
             this.savedItems = saved.savedItems || [];
             this.updateMapButtonVisibility();
             this.updateItemButtonVisibility();
+            if (saved.currentPassageLoopPath) {
+                this.currentPassageLoopPath = saved.currentPassageLoopPath;
+                if (!this.currentPassageLoop && !this.isMuted) {
+                    this.currentPassageLoop = new Audio(saved.currentPassageLoopPath);
+                    this.currentPassageLoop.loop = true;
+                    this.playAudioGracefully(this.currentPassageLoop);
+                }
+            }
             this.goTo(saved.current);
         }
     },
@@ -1203,6 +1244,11 @@ const Engine = {
                 this.savedMaps = [];
                 this.savedItems = [];
                 this.history = [];
+                if (this.currentPassageLoop) {
+                    this.currentPassageLoop.pause();
+                    this.currentPassageLoop = null;
+                    this.currentPassageLoopPath = '';
+                }
                 this.init();
             }
         });

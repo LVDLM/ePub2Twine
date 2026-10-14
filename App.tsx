@@ -2055,18 +2055,39 @@ const App: React.FC = () => {
                           {(() => {
                             const loopTag = p.tags?.find(t => t.startsWith('sndloop-'));
                             const sfxTag = p.tags?.find(t => t.startsWith('sndsfx-'));
+                            const isStop = !!p.tags?.includes('sndstop');
+                            const isRestore = !!p.tags?.includes('sndrestore');
                             
                             const currentLoop = loopTag ? decodeURIComponent(loopTag.substring(8)) : '';
                             const currentSfx = sfxTag ? decodeURIComponent(sfxTag.substring(7)) : '';
                             
-                            const audioMode = currentLoop ? 'loop' : (currentSfx ? 'sfx' : 'none');
+                            let audioMode: 'continue' | 'loop' | 'stop' | 'restore' | 'sfx' = 'continue';
+                            if (loopTag) audioMode = 'loop';
+                            else if (isStop) audioMode = 'stop';
+                            else if (isRestore) audioMode = 'restore';
+                            else if (sfxTag) audioMode = 'sfx';
+
                             const currentPath = currentLoop || currentSfx || '';
-                            
                             const isAudioDropdownOpen = activeAudioDropdown === p.id;
+
+                            const cleanAudioTags = (tags: string[] = []) => 
+                              tags.filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-') && t !== 'sndstop' && t !== 'sndrestore');
                             
                             return (
-                              <div className="relative flex items-center gap-1.5 bg-slate-100/80 rounded-xl px-2.5 py-1.5 border border-slate-200/60 shadow-sm">
-                                <span className="text-xs">🎵</span>
+                              <div className={`relative flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border shadow-sm transition-all ${
+                                audioMode === 'loop' 
+                                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700' 
+                                  : audioMode === 'stop'
+                                    ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                    : audioMode === 'restore'
+                                      ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                      : audioMode === 'sfx'
+                                        ? 'bg-purple-50 border-purple-200 text-purple-700'
+                                        : 'bg-slate-100/80 border-slate-200/60 text-slate-600'
+                              }`}>
+                                <span className="text-xs">
+                                  {audioMode === 'loop' ? '🎶' : audioMode === 'stop' ? '⏹️' : audioMode === 'restore' ? '🔄' : audioMode === 'sfx' ? '⚡' : '🎵'}
+                                </span>
                                 <div className="relative text-xs">
                                   <button
                                     onClick={() => {
@@ -2074,18 +2095,18 @@ const App: React.FC = () => {
                                       setActiveMapDropdown(null);
                                       setActiveItemDropdown(null);
                                     }}
-                                    className="font-semibold bg-transparent border-none outline-none text-slate-600 hover:text-indigo-700 cursor-pointer flex items-center gap-1"
-                                    title="Configurar efectos de sonido o bandas sonoras para este párrafo"
+                                    className="font-semibold bg-transparent border-none outline-none text-inherit hover:opacity-80 cursor-pointer flex items-center gap-1"
+                                    title="Configurar música continua, efectos de sonido o parada de audio para este párrafo"
                                   >
-                                    <span className="font-bold text-slate-400">Sonido:</span>
-                                    <span className="max-w-[110px] truncate">
-                                      {audioMode === 'none' 
-                                        ? 'Por defecto' 
-                                        : audioMode === 'loop' 
-                                          ? `Bucle (${currentPath.split('/').pop()})` 
-                                          : `Efecto (${currentPath.split('/').pop()})`}
+                                    <span className="font-bold opacity-60">Sonido:</span>
+                                    <span className="max-w-[125px] truncate">
+                                      {audioMode === 'continue' && 'Continuar música'}
+                                      {audioMode === 'loop' && `Bucle (${currentPath.split('/').pop() || '...' })`}
+                                      {audioMode === 'stop' && 'Detener música (Fin)'}
+                                      {audioMode === 'restore' && 'Volver a fondo'}
+                                      {audioMode === 'sfx' && `Efecto (${currentPath.split('/').pop() || '...' })`}
                                     </span>
-                                    <span className="text-[9px] text-slate-400">▼</span>
+                                    <span className="text-[9px] opacity-60">▼</span>
                                   </button>
 
                                   {isAudioDropdownOpen && (
@@ -2094,63 +2115,149 @@ const App: React.FC = () => {
                                         className="fixed inset-0 z-40 bg-transparent" 
                                         onClick={() => setActiveAudioDropdown(null)}
                                       />
-                                      <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-3rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
-                                        <div className="font-semibold text-slate-400 text-[10px] uppercase tracking-wider mb-2">
-                                          Sonido del Párrafo:
+                                      <div className="absolute left-0 top-full mt-2 w-80 sm:w-96 max-w-[calc(100vw-3rem)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+                                        <div className="flex items-center justify-between mb-1.5">
+                                          <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                                            <span>🎵</span> Banda Sonora y Sonido
+                                          </div>
+                                          <span className="text-[10px] text-slate-400 font-medium">Continuidad de Audio</span>
                                         </div>
-                                        
-                                        <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg mb-3">
+
+                                        <p className="text-[11px] text-slate-500 leading-snug mb-3">
+                                          La música que empieza en un párrafo <strong>se mantiene sonando mientras el jugador navega y juega</strong> hasta que otro párrafo indique su final o inicie una nueva pista.
+                                        </p>
+
+                                        {/* Modos de audio */}
+                                        <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl mb-3">
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                              const otherTags = cleanAudioTags(p.tags);
                                               const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: otherTags } : x);
                                               setEpubData({ ...epubData!, passages: newPassages });
                                             }}
-                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'none' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className={`flex items-center justify-center gap-1 text-[11px] py-1.5 px-2 rounded-lg font-bold transition-all ${
+                                              audioMode === 'continue' 
+                                                ? 'bg-white text-slate-800 shadow-sm' 
+                                                : 'text-slate-500 hover:text-slate-800'
+                                            }`}
+                                            title="La música anterior sigue sonando de forma ininterrumpida"
                                           >
-                                            Continuar bg
+                                            <span>▶️</span> Continuar música
                                           </button>
+
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
-                                              const path = currentPath || 'sonidos/musica_tema.mp3';
+                                              const otherTags = cleanAudioTags(p.tags);
+                                              const path = currentLoop || (currentPath ? currentPath : 'sonidos/musica_tema.mp3');
                                               const newTags = [...otherTags, `sndloop-${encodeURIComponent(path)}`];
                                               const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
                                               setEpubData({ ...epubData!, passages: newPassages });
                                             }}
-                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'loop' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className={`flex items-center justify-center gap-1 text-[11px] py-1.5 px-2 rounded-lg font-bold transition-all ${
+                                              audioMode === 'loop' 
+                                                ? 'bg-indigo-600 text-white shadow-sm' 
+                                                : 'text-slate-500 hover:text-slate-800'
+                                            }`}
+                                            title="Inicia una nueva pista de música continua para esta escena"
                                           >
-                                            Música Loop
+                                            <span>🎶</span> Iniciar Bucle
                                           </button>
+
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
-                                              const path = currentPath || 'sonidos/efecto_sfx.mp3';
+                                              const otherTags = cleanAudioTags(p.tags);
+                                              const newTags = [...otherTags, 'sndstop'];
+                                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                              setEpubData({ ...epubData!, passages: newPassages });
+                                            }}
+                                            className={`flex items-center justify-center gap-1 text-[11px] py-1.5 px-2 rounded-lg font-bold transition-all ${
+                                              audioMode === 'stop' 
+                                                ? 'bg-rose-600 text-white shadow-sm' 
+                                                : 'text-slate-500 hover:text-slate-800'
+                                            }`}
+                                            title="Finaliza la música y deja la escena en silencio"
+                                          >
+                                            <span>⏹️</span> Detener (Fin)
+                                          </button>
+
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const otherTags = cleanAudioTags(p.tags);
+                                              const newTags = [...otherTags, 'sndrestore'];
+                                              const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
+                                              setEpubData({ ...epubData!, passages: newPassages });
+                                            }}
+                                            className={`flex items-center justify-center gap-1 text-[11px] py-1.5 px-2 rounded-lg font-bold transition-all ${
+                                              audioMode === 'restore' 
+                                                ? 'bg-amber-600 text-white shadow-sm' 
+                                                : 'text-slate-500 hover:text-slate-800'
+                                            }`}
+                                            title="Detiene la música del párrafo y reanuda el fondo general del libro"
+                                          >
+                                            <span>🔄</span> Volver a fondo
+                                          </button>
+
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const otherTags = cleanAudioTags(p.tags);
+                                              const path = currentSfx || (currentPath ? currentPath : 'sonidos/efecto_sfx.mp3');
                                               const newTags = [...otherTags, `sndsfx-${encodeURIComponent(path)}`];
                                               const newPassages = epubData!.passages.map(x => x.id === p.id ? { ...x, tags: newTags } : x);
                                               setEpubData({ ...epubData!, passages: newPassages });
                                             }}
-                                            className={`flex-1 text-[10px] py-1 px-1.5 rounded-md font-bold transition-all ${audioMode === 'sfx' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className={`col-span-2 flex items-center justify-center gap-1 text-[11px] py-1.5 px-2 rounded-lg font-bold transition-all ${
+                                              audioMode === 'sfx' 
+                                                ? 'bg-purple-600 text-white shadow-sm' 
+                                                : 'text-slate-500 hover:text-slate-800'
+                                            }`}
+                                            title="Reproduce un efecto de sonido de un solo disparo"
                                           >
-                                            Efecto (Play 1)
+                                            <span>⚡</span> Efecto de sonido (SFX puntual)
                                           </button>
                                         </div>
 
-                                        {audioMode !== 'none' && (
+                                        {/* Paneles contextuales de ayuda o configuración */}
+                                        {audioMode === 'continue' && (
+                                          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
+                                            <span className="text-sm shrink-0">ℹ️</span>
+                                            <span><strong>Música ininterrumpida:</strong> La música que haya empezado en cualquier página previa seguirá sonando mientras se lee este párrafo sin cortes.</span>
+                                          </div>
+                                        )}
+
+                                        {audioMode === 'stop' && (
+                                          <div className="bg-rose-50 border border-rose-200/80 rounded-xl p-2.5 text-[11px] text-rose-800 flex items-start gap-2">
+                                            <span className="text-sm shrink-0">⏹️</span>
+                                            <span><strong>Fin de música:</strong> Al llegar a este párrafo, la música activa se detendrá por completo (silencio). Ideal para finales de batalla, suspenso o desenlaces.</span>
+                                          </div>
+                                        )}
+
+                                        {audioMode === 'restore' && (
+                                          <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-2.5 text-[11px] text-amber-800 flex items-start gap-2">
+                                            <span className="text-sm shrink-0">🔄</span>
+                                            <span><strong>Restaurar fondo:</strong> Detiene la música especial del párrafo y reanuda el sonido ambiental general configurado para todo el libro.</span>
+                                          </div>
+                                        )}
+
+                                        {(audioMode === 'loop' || audioMode === 'sfx') && (
                                           <div className="space-y-1.5">
-                                            <span className="text-[10px] text-slate-400 font-bold block">Archivo de Sonido:</span>
-                                            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                            <span className="text-[10px] text-slate-500 font-bold block">
+                                              {audioMode === 'loop' ? 'Ruta de la Música en Bucle:' : 'Ruta del Efecto de Sonido (SFX):'}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                                              <span className="text-xs text-slate-400">📂</span>
                                               <input
                                                 type="text"
                                                 className="bg-transparent border-none outline-none font-mono text-[11px] text-slate-800 flex-1 w-full"
-                                                placeholder="ej: sonidos/combate.mp3"
+                                                placeholder={audioMode === 'loop' ? 'ej: sonidos/combate.mp3' : 'ej: sonidos/golpe.mp3'}
                                                 value={currentPath}
                                                 onChange={(e) => {
                                                   const path = e.target.value;
-                                                  const otherTags = (p.tags || []).filter(t => !t.startsWith('sndloop-') && !t.startsWith('sndsfx-'));
+                                                  const otherTags = cleanAudioTags(p.tags);
                                                   const newTag = audioMode === 'loop' 
                                                     ? `sndloop-${encodeURIComponent(path)}` 
                                                     : `sndsfx-${encodeURIComponent(path)}`;
@@ -2160,7 +2267,11 @@ const App: React.FC = () => {
                                                 }}
                                               />
                                             </div>
-                                            <span className="text-[9px] text-slate-400 italic block">Guardado relativo a la carpeta "sonidos" del juego.</span>
+                                            <p className="text-[10px] text-slate-400 italic">
+                                              {audioMode === 'loop' 
+                                                ? 'Sonará en bucle en este párrafo y en todos los siguientes hasta que se indique "Detener" o inicies otra música.' 
+                                                : 'Suena 1 vez al entrar a este párrafo sin interrumpir la música que esté sonando.'}
+                                            </p>
                                           </div>
                                         )}
                                       </div>
