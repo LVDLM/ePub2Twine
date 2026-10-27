@@ -19,6 +19,7 @@ interface AuthModalProps {
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess }) => {
   const [tab, setTab] = useState<'login' | 'register' | 'recover'>('login');
   
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
@@ -30,6 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   if (!isOpen) return null;
 
   const resetForm = () => {
+    setLoginIdentifier('');
     setEmail('');
     setPassword('');
     setUsername('');
@@ -63,34 +65,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         }
         await registerWithEmailPassword(email, password, username.trim() || email.split('@')[0]);
         onSuccess(`¡Cuenta creada con éxito! Bienvenido, ${username.trim() || email.split('@')[0]}.`);
+        resetForm();
         onClose();
       } else if (tab === 'login') {
-        if (!email.trim() || !password.trim()) {
-          setError('Introduce correo y contraseña.');
+        if (!loginIdentifier.trim() || !password.trim()) {
+          setError('Introduce tu usuario o correo electrónico y la contraseña.');
           setLoading(false);
           return;
         }
-        const user = await loginWithEmailPassword(email, password);
+        const user = await loginWithEmailPassword(loginIdentifier, password);
         onSuccess(`¡Bienvenido de nuevo, ${user.displayName || user.email}!`);
+        resetForm();
         onClose();
       } else if (tab === 'recover') {
-        if (!email.trim()) {
-          setError('Introduce tu correo electrónico para recuperar la contraseña.');
+        if (!loginIdentifier.trim()) {
+          setError('Introduce tu nombre de usuario o correo electrónico para recuperar la contraseña.');
           setLoading(false);
           return;
         }
-        await recoverPassword(email);
-        setInfoMessage('Se ha enviado un enlace a tu correo para restablecer tu contraseña inmediatamente. Revisa tu bandeja de entrada.');
+        const resolved = await recoverPassword(loginIdentifier);
+        setInfoMessage(`Se ha enviado un enlace para restablecer tu contraseña al correo asociado (${resolved}). Revisa tu bandeja de entrada.`);
       }
     } catch (err: any) {
       console.error(err);
-      let msg = 'Ocurrió un error al procesar tu solicitud.';
+      let msg = err.message || 'Ocurrió un error al procesar tu solicitud.';
       if (err.code === 'auth/email-already-in-use') {
         msg = 'Ya existe una cuenta con este correo. Puedes iniciar sesión o recuperar tu contraseña.';
       } else if (err.code === 'auth/invalid-email') {
         msg = 'El formato del correo electrónico no es válido.';
       } else if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-        msg = 'Correo o contraseña incorrectos. Verifica tus credenciales o recupera tu contraseña.';
+        msg = 'Usuario, correo o contraseña incorrectos. Verifica tus credenciales o recupera tu contraseña.';
       } else if (err.code === 'auth/weak-password') {
         msg = 'La contraseña debe contener un mínimo de 6 caracteres.';
       }
@@ -143,9 +147,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             {tab === 'recover' && 'Recuperar Contraseña'}
           </h3>
           <p className="text-xs text-slate-500 mt-1">
-            {tab === 'login' && 'Accede a tus librojuegos guardados en la nube'}
+            {tab === 'login' && 'Accede con tu nombre de usuario o correo electrónico'}
             {tab === 'register' && 'Registro directo sin esperas: elige usuario y contraseña'}
-            {tab === 'recover' && 'Te enviaremos un enlace de recuperación directo'}
+            {tab === 'recover' && 'Introduce tu usuario o correo para recibir el enlace de recuperación'}
           </p>
         </div>
 
@@ -205,22 +209,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">
-              Correo electrónico
-            </label>
-            <div className="relative">
-              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                type="email"
-                placeholder="tu@correo.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 text-sm pl-10 pr-4 py-3 rounded-2xl outline-none focus:border-amber-500 focus:bg-white transition-all text-slate-800"
-                required
-              />
+          {tab === 'register' ? (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">
+                Correo electrónico
+              </label>
+              <div className="relative">
+                <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input 
+                  type="email"
+                  placeholder="tu@correo.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 text-sm pl-10 pr-4 py-3 rounded-2xl outline-none focus:border-amber-500 focus:bg-white transition-all text-slate-800"
+                  required
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">
+                {tab === 'login' ? 'Usuario o correo electrónico' : 'Usuario o correo registrado'}
+              </label>
+              <div className="relative">
+                {tab === 'login' ? (
+                  <UserIcon size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                ) : (
+                  <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                )}
+                <input 
+                  type="text"
+                  placeholder={tab === 'login' ? 'Tu usuario o tu@correo.com' : 'Tu usuario o correo para recuperar'}
+                  value={loginIdentifier}
+                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 text-sm pl-10 pr-4 py-3 rounded-2xl outline-none focus:border-amber-500 focus:bg-white transition-all text-slate-800"
+                  required
+                />
+              </div>
+            </div>
+          )}
 
           {tab !== 'recover' && (
             <div>

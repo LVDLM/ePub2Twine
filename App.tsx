@@ -1289,7 +1289,15 @@ const App: React.FC = () => {
               </div>
 
               {/* OPCIÓN DESTACADA: ESCRIBIR DESDE CERO */}
-              <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-slate-50 border-2 border-amber-300/90 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-sm hover:border-amber-400 transition-all group">
+              <div 
+                onClick={() => {
+                  if (conversionMode) {
+                    setConversionMode(null);
+                  }
+                }}
+                className={`bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-slate-50 border-2 border-amber-300/90 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-sm hover:border-amber-400 transition-all group ${conversionMode ? 'cursor-pointer hover:ring-2 hover:ring-amber-300' : ''}`}
+                title={conversionMode ? "Pulsa para deseleccionar modo y volver a mostrar la opción de cargar HTML" : undefined}
+              >
                 <div className="flex items-start gap-4">
                   <div className="p-3 bg-amber-500 text-white rounded-2xl shadow-md shrink-0 group-hover:scale-105 transition-transform">
                     <PenLine size={24} />
@@ -1304,16 +1312,21 @@ const App: React.FC = () => {
                     <p className="text-xs text-slate-500 mt-1 leading-relaxed max-w-xl">
                       Crea tu librojuego o novela interactiva directamente en el editor sin necesidad de un ePub previo. Aprovecha el mapa dinámico de decisiones, sistema de guardado, sonido y exportación HTML.
                     </p>
+                    {conversionMode && (
+                      <p className="text-[11px] text-amber-700 font-bold mt-1.5 flex items-center gap-1.5 animate-in fade-in duration-150">
+                        <span>💡 Haz clic aquí para restablecer y volver a mostrar la opción de cargar archivo HTML</span>
+                      </p>
+                    )}
                   </div>
                 </div>
                 <button
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setNewProjectInitialMode('paragraphs');
                     setIsNewProjectModalOpen(true);
                   }}
-                  className="px-5 py-3 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold text-xs rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  className="px-5 py-3 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-extrabold text-xs rounded-2xl shadow-md transition-all flex items-center justify-center shrink-0 cursor-pointer"
                 >
-                  <Sparkles size={15} />
                   <span>Empezar en Blanco</span>
                 </button>
               </div>
@@ -1326,19 +1339,31 @@ const App: React.FC = () => {
               
               <div className="grid sm:grid-cols-2 gap-6">
                 <button 
-                  onClick={() => setConversionMode('pages')} 
+                  onClick={() => setConversionMode(prev => prev === 'pages' ? null : 'pages')} 
                   className={`bg-white p-8 rounded-3xl shadow-xl border-2 transition-all text-left hover:scale-[1.02] active:scale-95 group ${conversionMode === 'pages' ? 'border-amber-400 ring-4 ring-amber-50' : 'border-transparent hover:border-amber-200'}`}
+                  title={conversionMode === 'pages' ? "Haz clic para deseleccionar este modo" : undefined}
                 >
                   <BookOpen className={`w-8 h-8 mb-6 transition-transform group-hover:scale-110 ${conversionMode === 'pages' ? 'text-amber-600' : 'text-amber-400'}`} />
-                  <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Páginas</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Páginas</h3>
+                    {conversionMode === 'pages' && (
+                      <span className="text-[10px] text-amber-700 bg-amber-100 font-bold px-2 py-0.5 rounded-md mb-3">Activo (clic para quitar)</span>
+                    )}
+                  </div>
                   <p className="text-slate-500 text-sm leading-relaxed">Cada sección del ePub se convierte en un pasaje de Twine. Ideal para novelas visuales.</p>
                 </button>
                 <button 
-                  onClick={() => setConversionMode('paragraphs')} 
+                  onClick={() => setConversionMode(prev => prev === 'paragraphs' ? null : 'paragraphs')} 
                   className={`bg-white p-8 rounded-3xl shadow-xl border-2 transition-all text-left hover:scale-[1.02] active:scale-95 group ${conversionMode === 'paragraphs' ? 'border-indigo-400 ring-4 ring-indigo-50' : 'border-transparent hover:border-indigo-200'}`}
+                  title={conversionMode === 'paragraphs' ? "Haz clic para deseleccionar este modo" : undefined}
                 >
                   <Hash className={`w-8 h-8 mb-6 transition-transform group-hover:scale-110 ${conversionMode === 'paragraphs' ? 'text-indigo-600' : 'text-indigo-400'}`} />
-                  <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Párrafos</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-bold text-slate-800 mb-3">Modo Párrafos</h3>
+                    {conversionMode === 'paragraphs' && (
+                      <span className="text-[10px] text-indigo-700 bg-indigo-100 font-bold px-2 py-0.5 rounded-md mb-3">Activo (clic para quitar)</span>
+                    )}
+                  </div>
                   <p className="text-slate-500 text-sm leading-relaxed">Detecta numeración para crear un Libro-Juego clásico tipo "Elige tu propia aventura".</p>
                 </button>
               </div>
@@ -1362,8 +1387,18 @@ const App: React.FC = () => {
                         Procesando como: <span className="text-amber-600 font-black uppercase tracking-wider">{conversionMode === 'pages' ? 'MODO PÁGINAS' : 'MODO PÁRRAFOS'}</span>
                       </p>
 
-                      <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-center gap-2 text-xs text-slate-500 relative z-20">
-                        <span>¿Prefieres escribir directamente sin un archivo ePub?</span>
+                      <div className="mt-4 pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-500 relative z-20">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConversionMode(null);
+                          }}
+                          className="font-bold text-slate-500 hover:text-amber-800 underline cursor-pointer"
+                        >
+                          ← Volver a ver opción de cargar HTML exportado
+                        </button>
+                        <span className="hidden sm:inline text-slate-300">|</span>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1382,7 +1417,7 @@ const App: React.FC = () => {
               </div>
 
               {/* BOTÓN DE IMPORTACIÓN DESDE HTML */}
-              {!conversionMode && (
+              {!conversionMode ? (
                 <div className="pt-4 border-t border-slate-200">
                   <div className="relative group overflow-hidden bg-slate-900 rounded-2xl p-6 text-white shadow-xl hover:shadow-2xl transition-all cursor-pointer">
                     <input type="file" accept=".html" onChange={handleHtmlImport} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
@@ -1399,6 +1434,17 @@ const App: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                </div>
+              ) : (
+                <div className="pt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setConversionMode(null)}
+                    className="text-xs text-slate-500 hover:text-amber-800 font-bold underline cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <FileCode size={14} className="text-amber-600" />
+                    <span>¿Deseas cargar un HTML exportado previamente? Pulsa aquí para restaurar la opción</span>
+                  </button>
                 </div>
               )}
             </div>

@@ -104,39 +104,138 @@ export const checkIsAdmin = (user: User | null): boolean => {
   return user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 };
 
+export const normalizeUsername = (name: string): string => {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 50);
+};
+
+export const resolveEmailFromIdentifier = async (identifier: string): Promise<string> => {
+  const trimmed = identifier.trim();
+  if (!trimmed) {
+    throw new Error('Introduce un nombre de usuario o correo electrónico.');
+  }
+
+  // Si contiene @, es un correo electrónico directamente
+  if (trimmed.includes('@')) {
+    return trimmed.toLowerCase();
+  }
+
+  // Atajo para el administrador
+  if (trimmed.toLowerCase() === 'lavozdelosmuertos') {
+    return ADMIN_EMAIL;
+  }
+
+  const usernameKey = normalizeUsername(trimmed);
+  if (!usernameKey) {
+    throw new Error('El nombre de usuario no es válido.');
+  }
+
+  try {
+    const userDoc = await getDoc(doc(db, 'usernames', usernameKey));
+    if (userDoc.exists() && userDoc.data()?.email) {
+      return userDoc.data().email;
+    }
+  } catch (err) {
+    console.warn('Error al consultar nombre de usuario en Firestore:', err);
+  }
+
+  throw new Error(`No se encontró ninguna cuenta asociada al usuario "${trimmed}". Comprueba que esté bien escrito o introduce tu correo.`);
+};
+
 export const syncUserProfile = async (user: User, customName?: string) => {
   const userDocRef = doc(db, 'users', user.uid);
   const isAdmin = checkIsAdmin(user);
+  const displayName = customName || user.displayName || user.email?.split('@')[0] || 'Autor';
+  const email = user.email || '';
+
   await setDoc(userDocRef, {
     id: user.uid,
-    email: user.email || '',
-    displayName: customName || user.displayName || user.email?.split('@')[0] || 'Autor',
+    email,
+    displayName,
     role: isAdmin ? 'admin' : 'author',
     createdAt: new Date().toISOString()
   }, { merge: true });
+
+  // Mapear el nombre de usuario y el prefijo del correo en la colección 'usernames' para login instantáneo por usuario
+  if (email) {
+    const keys = new Set<string>();
+    const keyFromDisplay = normalizeUsername(displayName);
+    if (keyFromDisplay && keyFromDisplay.length >= 2) keys.add(keyFromDisplay);
+
+    const emailPrefix = email.split('@')[0];
+    const keyFromEmail = normalizeUsername(emailPrefix);
+    if (keyFromEmail && keyFromEmail.length >= 2) keys.add(keyFromEmail);
+
+    for (const k of keys) {
+      try {
+        await setDoc(doc(db, 'usernames', k), {
+          username: displayName,
+          email,
+          uid: user.uid,
+          createdAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (mapErr) {
+        console.warn(`No se pudo sincronizar mapeo de usuario "${k}":`, mapErr);
+      }
+    }
+  }
 };
 
-// Registro directo con email, nombre de usuario y contraseña (sin confirmación previa obligatoria)
+// Registro directo con email, nombre de usuario y contraseña
 export const registerWithEmailPassword = async (email: string, pass: string, username: string): Promise<User> => {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
-  const user = cred.user;
-  if (username) {
-    await updateProfile(user, { displayName: username });
+  const trimmedEmail = email.trim().toLowerCase();
+  const trimmedUsername = username.trim() || trimmedEmail.split('@')[0];
+  const userKey = normalizeUsername(trimmedUsername);
+
+  // Comprobar si el nombre de usuario ya está reservado por otra persona
+  if (userKey && userKey.length >= 2) {
+    try {
+      const existing = await getDoc(doc(db, 'usernames', userKey));
+      if (existing.exists()) {
+        const existingData = existing.data();
+        if (existingData?.email && existingData.email.toLowerCase() !== trimmedEmail) {
+          throw new Error(`El nombre de usuario "${trimmedUsername}" ya está registrado por otro autor. Elige otro nombre.`);
+        }
+      }
+    } catch (checkErr: any) {
+      if (checkErr.message?.includes('ya está registrado')) {
+        throw checkErr;
+      }
+    }
   }
-  await syncUserProfile(user, username);
+
+  const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, pass);
+  const user = cred.user;
+  if (trimmedUsername) {
+    await updateProfile(user, { displayName: trimmedUsername });
+  }
+  await syncUserProfile(user, trimmedUsername);
   return user;
 };
 
-// Inicio de sesión directo con correo y contraseña
-export const loginWithEmailPassword = async (email: string, pass: string): Promise<User> => {
+// Inicio de sesión permitiendo tanto nombre de usuario como correo electrónico
+export const loginWithEmailOrUsername = async (identifier: string, pass: string): Promise<User> => {
+  const email = await resolveEmailFromIdentifier(identifier);
   const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
   await syncUserProfile(cred.user);
   return cred.user;
 };
 
-// Recuperación de contraseña en el momento (envía enlace al correo)
-export const recoverPassword = async (email: string): Promise<void> => {
+// Compatibilidad hacia atrás
+export const loginWithEmailPassword = loginWithEmailOrUsername;
+
+// Recuperación de contraseña admitiendo nombre de usuario o correo electrónico
+export const recoverPassword = async (identifier: string): Promise<string> => {
+  const email = await resolveEmailFromIdentifier(identifier);
   await sendPasswordResetEmail(auth, email.trim());
+  return email;
 };
 
 // Inicio de sesión con Google

@@ -28,6 +28,18 @@
         "projectData": { "type": "string", "description": "Serialized JSON string containing epub passages, settings, and themes" }
       },
       "required": ["id", "name", "ownerId", "lastModified", "projectData"]
+    },
+    "UsernameMapping": {
+      "title": "UsernameMapping",
+      "description": "Public mapping between unique username and account email for login",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "description": "Display username" },
+        "email": { "type": "string", "description": "Registered account email" },
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "createdAt": { "type": "string", "description": "Creation timestamp in ISO format" }
+      },
+      "required": ["username", "email", "uid", "createdAt"]
     }
   },
   "firestore": {
@@ -38,6 +50,10 @@
     "/users/{userId}/projects/{projectId}": {
       "schema": "Project",
       "description": "User private projects stored in the cloud"
+    },
+    "/usernames/{usernameId}": {
+      "schema": "UsernameMapping",
+      "description": "Public username-to-email mapping allowing login with username"
     }
   }
 }

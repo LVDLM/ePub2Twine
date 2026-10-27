@@ -42,8 +42,25 @@ service cloud.firestore {
              (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 256));
     }
 
+    function isValidUsernameMapping(data, userId) {
+      return data.keys().hasAll(['username', 'email', 'uid', 'createdAt']) &&
+             data.keys().hasOnly(['username', 'email', 'uid', 'createdAt']) &&
+             data.username is string && data.username.size() > 0 && data.username.size() <= 128 &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             data.uid is string && data.uid == userId &&
+             data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
     match /test/{docId} {
       allow get: if true;
+    }
+
+    match /usernames/{usernameId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if (isAuthenticated() && request.auth.uid == request.resource.data.uid && isValidId(usernameId) && isValidUsernameMapping(request.resource.data, request.auth.uid)) || isAdmin();
+      allow update: if (isAuthenticated() && request.auth.uid == resource.data.uid && request.auth.uid == request.resource.data.uid && isValidId(usernameId) && isValidUsernameMapping(request.resource.data, request.auth.uid)) || isAdmin();
+      allow delete: if (isAuthenticated() && request.auth.uid == resource.data.uid) || isAdmin();
     }
 
     match /users/{userId} {

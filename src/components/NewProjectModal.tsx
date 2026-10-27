@@ -153,12 +153,9 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
           {/* Plantilla inicial opcional */}
           <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Sparkles size={16} className="text-amber-500 shrink-0" />
-              <div>
-                <p className="text-xs font-bold text-slate-700">Incluir plantilla inicial interconectada</p>
-                <p className="text-[10px] text-slate-400">Crea el menú de ayuda y los primeros pasajes con bifurcaciones de ejemplo.</p>
-              </div>
+            <div>
+              <p className="text-xs font-bold text-slate-700">Incluir plantilla inicial interconectada</p>
+              <p className="text-[10px] text-slate-400">Crea el menú de ayuda y los primeros pasajes con bifurcaciones de ejemplo.</p>
             </div>
             <input 
               type="checkbox"
