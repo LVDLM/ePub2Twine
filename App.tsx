@@ -9,7 +9,7 @@ import {
   Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound, PenLine
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
-import { generateTwineHtml } from './services/twineGenerator';
+import { generateTwineHtml, migratePassagesCharacteristics } from './services/twineGenerator';
 import { importTwineHtml } from './services/twineImporter';
 import { 
   loginWithGoogle, 
@@ -51,41 +51,6 @@ interface ProjectMetadata {
   name: string;
   lastModified: string;
   mode: ConversionMode;
-}
-
-function migratePassagesCharacteristics(passages: TwinePassage[]): TwinePassage[] {
-  if (!Array.isArray(passages)) return passages;
-  return passages.map(p => {
-    if (p.name === "Características" && p.content) {
-      if (p.content.includes("🔊") || p.content.includes("🔇") || p.content.includes("silencia los sonidos")) {
-        return p;
-      }
-      
-      // Intentamos con regex robusta para <li> coincidiendo con Abre el menú superior.
-      const hasBulletMatch = /<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>/i.test(p.content);
-      if (hasBulletMatch) {
-         return {
-           ...p,
-           content: p.content.replace(
-             /(<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>)/i,
-             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
-           )
-         };
-      }
-      
-      // Fallback simple por si cambia el formato pero conserva el texto informativo
-      if (p.content.includes("Abre el menú superior")) {
-         return {
-           ...p,
-           content: p.content.replace(
-             /([✏️📒]?\s*Abre\s*el\s*menú\s*superior\s*\.?)/i,
-             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
-           )
-         };
-      }
-    }
-    return p;
-  });
 }
 
 const App: React.FC = () => {
@@ -2690,6 +2655,10 @@ const App: React.FC = () => {
         isOpen={isAdminModalOpen}
         onClose={() => setIsAdminModalOpen(false)}
         onNotice={(msg) => showCloudToast(msg)}
+        onLoadProject={(record) => {
+          loadCloudProject(record);
+          setIsAdminModalOpen(false);
+        }}
       />
       <NewProjectModal
         isOpen={isNewProjectModalOpen}

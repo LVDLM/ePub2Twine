@@ -1,5 +1,38 @@
 
-import { EpubContent, AppConfig, ThemeType } from '../types';
+import { EpubContent, AppConfig, ThemeType, TwinePassage } from '../types';
+
+export function migratePassagesCharacteristics(passages: TwinePassage[]): TwinePassage[] {
+  if (!Array.isArray(passages)) return passages;
+  return passages.map(p => {
+    if (p.name === "Características" && p.content) {
+      if (p.content.includes("🔊") || p.content.includes("🔇") || p.content.includes("silencia los sonidos")) {
+        return p;
+      }
+      
+      const hasBulletMatch = /<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>/i.test(p.content);
+      if (hasBulletMatch) {
+         return {
+           ...p,
+           content: p.content.replace(
+             /(<li>\s*[^✏️]*?Abre\s*el\s*menú\s*superior\s*\.?\s*<\/li>)/i,
+             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
+           )
+         };
+      }
+      
+      if (p.content.includes("Abre el menú superior")) {
+         return {
+           ...p,
+           content: p.content.replace(
+             /([✏️📒]?\s*Abre\s*el\s*menú\s*superior\s*\.?)/i,
+             "$1\n<li>🔊 / 🔇 Activa o silencia los sonidos y la música de la aventura.</li>"
+           )
+         };
+      }
+    }
+    return p;
+  });
+}
 
 const SIDEBAR_STYLES = `
 tw-sidebar {

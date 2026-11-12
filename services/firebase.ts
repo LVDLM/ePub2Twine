@@ -403,6 +403,36 @@ export const adminDeleteUserAccount = async (targetUserId: string): Promise<void
   }
 };
 
+// Enviar enlace de restablecimiento / nueva contraseña como administrador
+export const adminSendPasswordReset = async (targetEmail: string): Promise<void> => {
+  if (!checkIsAdmin(auth.currentUser)) {
+    throw new Error('Solo el administrador autorizado (lavozdelosmuertos@gmail.com) puede solicitar el restablecimiento de contraseñas de otros usuarios.');
+  }
+  const email = targetEmail.trim();
+  if (!email) {
+    throw new Error('El usuario no posee una dirección de correo electrónico válida.');
+  }
+  await sendPasswordResetEmail(auth, email);
+};
+
+// Generador de contraseñas seguras y legibles para sugerencias a usuarios durante pruebas
+export const generateStrongPassword = (length = 12): string => {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const numbers = '23456789';
+  const symbols = '!@#$%&*?_-';
+  const all = upper + lower + numbers + symbols;
+  let pass = '';
+  pass += upper[Math.floor(Math.random() * upper.length)];
+  pass += lower[Math.floor(Math.random() * lower.length)];
+  pass += numbers[Math.floor(Math.random() * numbers.length)];
+  pass += symbols[Math.floor(Math.random() * symbols.length)];
+  for (let i = 4; i < length; i++) {
+    pass += all[Math.floor(Math.random() * all.length)];
+  }
+  return pass.split('').sort(() => Math.random() - 0.5).join('');
+};
+
 export const subscribeToAuth = (callback: (user: User | null) => void) => {
   return onAuthStateChanged(auth, callback);
 };
