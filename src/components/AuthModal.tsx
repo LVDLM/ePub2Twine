@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { 
   X, Mail, Lock, User as UserIcon, ArrowRight, 
-  Sparkles, KeyRound, ShieldCheck, AlertCircle, CheckCircle2, Loader2, Cloud 
+  Sparkles, KeyRound, ShieldCheck, AlertCircle, CheckCircle2, Loader2, Cloud,
+  Eye, EyeOff, Wand2, Info
 } from 'lucide-react';
 import { 
   registerWithEmailPassword, 
   loginWithEmailPassword, 
   recoverPassword, 
-  loginWithGoogle 
+  loginWithGoogle,
+  generateMemorablePassword
 } from '../../services/firebase';
 
 interface AuthModalProps {
@@ -23,6 +25,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +38,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
     setEmail('');
     setPassword('');
     setUsername('');
+    setShowPassword(false);
     setError(null);
     setInfoMessage(null);
   };
@@ -42,7 +46,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   const handleSwitchTab = (newTab: 'login' | 'register' | 'recover') => {
     setError(null);
     setInfoMessage(null);
+    setShowPassword(false);
     setTab(newTab);
+  };
+
+  const handleSuggestEasyPassword = () => {
+    setPassword(generateMemorablePassword());
+    setShowPassword(true);
+    setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -251,11 +262,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
           {tab !== 'recover' && (
             <div>
-              <div className="flex items-center justify-between mb-1.5 ml-1">
+              <div className="flex items-center justify-between mb-1.5 ml-1 gap-2">
                 <label className="block text-xs font-bold text-slate-700">
                   Contraseña
                 </label>
-                {tab === 'login' && (
+                {tab === 'login' ? (
                   <button
                     type="button"
                     onClick={() => handleSwitchTab('recover')}
@@ -263,19 +274,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                   >
                     ¿Olvidaste tu contraseña?
                   </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSuggestEasyPassword}
+                    className="text-[11px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer hover:underline"
+                  >
+                    <Wand2 size={12} />
+                    <span>Sugerir clave fácil</span>
+                  </button>
                 )}
               </div>
               <div className="relative">
                 <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input 
-                  type="password"
-                  placeholder="Mínimo 6 caracteres"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={tab === 'register' ? 'Ej. DragonAzul24 (mín. 6 caracteres)' : 'Tu contraseña'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 text-sm pl-10 pr-4 py-3 rounded-2xl outline-none focus:border-amber-500 focus:bg-white transition-all text-slate-800"
+                  className={`w-full bg-slate-50 border border-slate-200 text-sm pl-10 pr-11 py-3 rounded-2xl outline-none focus:border-amber-500 focus:bg-white transition-all text-slate-800 ${showPassword ? 'font-mono tracking-wide' : ''}`}
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(prev => !prev)}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
+              {tab === 'register' && (
+                <p className="text-[11px] text-slate-400 mt-1.5 ml-1">
+                  Elige una combinación fácil de recordar (dos palabras y un número, sin símbolos raros).
+                </p>
+              )}
+            </div>
+          )}
+
+          {tab === 'recover' && (
+            <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed">
+              <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                ¿Usas una cuenta escolar con correo ficticio? Pide a tu profesor que te asigne una contraseña fácil nueva directamente desde el <strong>Panel de Administración</strong>.
+              </span>
             </div>
           )}
 

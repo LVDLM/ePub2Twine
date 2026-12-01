@@ -21,12 +21,14 @@ service cloud.firestore {
 
     function isValidUser(data, userId) {
       return data.keys().hasAll(['id', 'createdAt']) &&
-             data.keys().hasOnly(['id', 'email', 'displayName', 'createdAt', 'role']) &&
+             data.keys().hasOnly(['id', 'email', 'authEmail', 'displayName', 'createdAt', 'role', 'authProvider']) &&
              data.id is string && data.id == userId &&
              data.createdAt is string && data.createdAt.size() <= 64 &&
              (!('email' in data) || (data.email is string && data.email.size() <= 256)) &&
+             (!('authEmail' in data) || (data.authEmail is string && data.authEmail.size() <= 256)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 256)) &&
-             (!('role' in data) || (data.role is string && data.role.size() <= 32));
+             (!('authProvider' in data) || (data.authProvider is string && data.authProvider.size() <= 32)) &&
+             (!('role' in data) || (data.role is string && data.role.size() <= 32 && (data.role == 'author' || isAdmin())));
     }
 
     function isValidProject(data, userId) {
@@ -44,9 +46,10 @@ service cloud.firestore {
 
     function isValidUsernameMapping(data, userId) {
       return data.keys().hasAll(['username', 'email', 'uid', 'createdAt']) &&
-             data.keys().hasOnly(['username', 'email', 'uid', 'createdAt']) &&
+             data.keys().hasOnly(['username', 'email', 'authEmail', 'uid', 'createdAt']) &&
              data.username is string && data.username.size() > 0 && data.username.size() <= 128 &&
              data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             (!('authEmail' in data) || (data.authEmail is string && data.authEmail.size() <= 256)) &&
              data.uid is string && data.uid == userId &&
              data.createdAt is string && data.createdAt.size() <= 64;
     }

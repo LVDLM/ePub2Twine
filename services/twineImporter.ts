@@ -1,5 +1,6 @@
 
-import { EpubContent, AppConfig, TwinePassage } from '../types';
+import { EpubContent, AppConfig, TwinePassage, DriveImageRef } from '../types';
+import { extractDriveFileIdFromUrl } from './googleDrive';
 
 export async function importTwineHtml(htmlText: string): Promise<{ data: EpubContent, config: AppConfig }> {
   const parser = new DOMParser();
@@ -61,8 +62,9 @@ export async function importTwineHtml(htmlText: string): Promise<{ data: EpubCon
     customCss = cssParts.length > 1 ? cssParts[1].trim() : fullCss.trim();
   }
 
-  // 5. Reconstruir Mapeo de Imágenes
+  // 5. Reconstruir Mapeo de Imágenes y referencias de Google Drive
   const imageMappings: Record<string, string> = {};
+  const driveImages: Record<string, DriveImageRef> = {};
   const imagesFound = new Set<string>();
   
   passages.forEach(p => {
@@ -76,6 +78,15 @@ export async function importTwineHtml(htmlText: string): Promise<{ data: EpubCon
       const internalName = match[2];
       imageMappings[internalName] = src;
       imagesFound.add(internalName);
+
+      const driveFileId = extractDriveFileIdFromUrl(src);
+      if (driveFileId) {
+        driveImages[internalName] = {
+          fileId: driveFileId,
+          name: internalName,
+          isPublic: true,
+        };
+      }
       
       // Restauramos el marcador [IMAGE:...] para el editor
       newContent = newContent.replace(match[0], `[IMAGE:${internalName}]`);
@@ -95,6 +106,7 @@ export async function importTwineHtml(htmlText: string): Promise<{ data: EpubCon
     theme: 'custom',
     customCss: customCss || '/* CSS Importado */',
     imageMappings,
+    driveImages,
     features: {
       useMenu: !!doc.querySelector('tw-sidebar'),
       useSaveSystem: true

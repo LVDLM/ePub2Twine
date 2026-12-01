@@ -18,10 +18,18 @@ export interface EpubContent {
   images: string[];
 }
 
+export interface DriveImageRef {
+  fileId: string;
+  name: string;
+  mimeType?: string;
+  isPublic?: boolean;
+}
+
 export interface AppConfig {
   theme: ThemeType;
   customCss: string;
   imageMappings: Record<string, string>;
+  driveImages?: Record<string, DriveImageRef>;
   features: {
     useMenu: boolean;
     useSaveSystem: boolean;

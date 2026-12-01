@@ -6,9 +6,11 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "description": "Firebase Auth UID" },
-        "email": { "type": "string", "description": "User email address" },
+        "email": { "type": "string", "description": "Visible user email address" },
+        "authEmail": { "type": "string", "description": "Active Firebase Auth sign-in email (may include internal alias after admin reset)" },
         "displayName": { "type": "string", "description": "Display name of the author" },
         "role": { "type": "string", "description": "Role of the user: author or admin" },
+        "authProvider": { "type": "string", "description": "Authentication method: password or google" },
         "createdAt": { "type": "string", "description": "Creation timestamp in ISO format" }
       },
       "required": ["id", "createdAt"]
@@ -31,11 +33,12 @@
     },
     "UsernameMapping": {
       "title": "UsernameMapping",
-      "description": "Public mapping between unique username and account email for login",
+      "description": "Public mapping between unique username or visible email alias and active sign-in email",
       "type": "object",
       "properties": {
         "username": { "type": "string", "description": "Display username" },
-        "email": { "type": "string", "description": "Registered account email" },
+        "email": { "type": "string", "description": "Visible account email" },
+        "authEmail": { "type": "string", "description": "Active Firebase Auth email for sign-in" },
         "uid": { "type": "string", "description": "Firebase Auth UID" },
         "createdAt": { "type": "string", "description": "Creation timestamp in ISO format" }
       },

@@ -2,17 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, ShieldAlert, Trash2, RefreshCw, User as UserIcon, 
   FileText, Search, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Loader2,
-  KeyRound, Download, Copy, Check, Send, Play, Sparkles, Lock, Mail
+  KeyRound, Download, Copy, Check, Send, Play, Sparkles, Lock, Mail, UserPlus, Wand2
 } from 'lucide-react';
 import { 
   UserProfile, 
   CloudProjectRecord, 
+  ADMIN_EMAIL,
   adminListAllUsers, 
   adminListUserProjects, 
   adminDeleteProject, 
   adminDeleteUserAccount,
   adminSendPasswordReset,
-  generateStrongPassword
+  adminCreateStudentAccount,
+  adminAssignStudentPassword,
+  generateMemorablePassword
 } from '../../services/firebase';
 import { generateTwineHtml, migratePassagesCharacteristics } from '../../services/twineGenerator';
 import { EpubContent, AppConfig } from '../../types';
@@ -41,14 +44,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
-  // Password Generation & Reset Modal State
+  // Password Assignment & Reset Modal State
   const [selectedUserForPassword, setSelectedUserForPassword] = useState<UserProfile | null>(null);
-  const [generatedPassword, setGeneratedPassword] = useState<string>('');
+  const [assignedPasswordInput, setAssignedPasswordInput] = useState<string>('');
+  const [assigningPassword, setAssigningPassword] = useState(false);
+  const [assignProgress, setAssignProgress] = useState<string>('');
+  const [passwordAssignedSuccess, setPasswordAssignedSuccess] = useState<string | null>(null);
   const [copiedPassword, setCopiedPassword] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [resetSending, setResetSending] = useState(false);
   const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(null);
   const [resetErrorMessage, setResetErrorMessage] = useState<string | null>(null);
+  const [showEmailResetOption, setShowEmailResetOption] = useState(false);
+
+  // Create Student Modal State
+  const [isCreateStudentOpen, setIsCreateStudentOpen] = useState(false);
+  const [newStudentUsername, setNewStudentUsername] = useState('');
+  const [newStudentEmail, setNewStudentEmail] = useState('');
+  const [newStudentPassword, setNewStudentPassword] = useState(() => generateMemorablePassword());
+  const [creatingStudent, setCreatingStudent] = useState(false);
+  const [createStudentError, setCreateStudentError] = useState<string | null>(null);
+  const [createdStudentSummary, setCreatedStudentSummary] = useState<{
+    username: string;
+    email: string;
+    password: string;
+  } | null>(null);
+  const [copiedCreatedCard, setCopiedCreatedCard] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -170,30 +191,89 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Abrir modal de contraseñas
   const handleOpenPasswordModal = (targetUser: UserProfile) => {
     setSelectedUserForPassword(targetUser);
-    setGeneratedPassword(generateStrongPassword(12));
+    setAssignedPasswordInput(generateMemorablePassword());
+    setAssigningPassword(false);
+    setAssignProgress('');
+    setPasswordAssignedSuccess(null);
     setCopiedPassword(false);
     setCopiedMessage(false);
     setResetSuccessMessage(null);
     setResetErrorMessage(null);
+    setShowEmailResetOption(false);
   };
 
   const handleRegeneratePassword = () => {
-    setGeneratedPassword(generateStrongPassword(12));
+    setAssignedPasswordInput(generateMemorablePassword());
+    setPasswordAssignedSuccess(null);
+    setResetErrorMessage(null);
     setCopiedPassword(false);
+    setCopiedMessage(false);
   };
 
   const handleCopyPassword = () => {
-    navigator.clipboard.writeText(generatedPassword);
+    navigator.clipboard.writeText(assignedPasswordInput);
     setCopiedPassword(true);
     setTimeout(() => setCopiedPassword(false), 2000);
   };
 
   const handleCopyUserMessage = () => {
     if (!selectedUserForPassword) return;
-    const msg = `Hola ${selectedUserForPassword.displayName || 'Autor'},\n\nAquí tienes tu nueva contraseña sugerida para ePub2Twine:\n${generatedPassword}\n\nSi necesitas restablecerla formalmente, también hemos emitido la solicitud para tu correo ${selectedUserForPassword.email}.\n¡Buen viaje en tu librojuego!`;
+    const msg = `Acceso a ePub2Twine\nUsuario: ${selectedUserForPassword.displayName || 'Autor'}\nCorreo: ${selectedUserForPassword.email}\nContraseña: ${assignedPasswordInput}`;
     navigator.clipboard.writeText(msg);
     setCopiedMessage(true);
     setTimeout(() => setCopiedMessage(false), 2500);
+  };
+
+  const handleAssignPasswordDirect = async () => {
+    if (!selectedUserForPassword) return;
+    const cleanPass = assignedPasswordInput.trim();
+    if (cleanPass.length < 6) {
+      setResetErrorMessage('La contraseña debe tener al menos 6 caracteres para poder activarse.');
+      return;
+    }
+
+    setAssigningPassword(true);
+    setAssignProgress('Iniciando actualización de contraseña...');
+    setResetErrorMessage(null);
+    setPasswordAssignedSuccess(null);
+    setResetSuccessMessage(null);
+
+    const oldUid = selectedUserForPassword.id;
+    try {
+      const updatedUser = await adminAssignStudentPassword(
+        selectedUserForPassword,
+        cleanPass,
+        (step) => setAssignProgress(step)
+      );
+
+      setUsers(prev => prev.map(u => (u.id === oldUid ? updatedUser : u)));
+      setUserProjects(prev => {
+        if (!prev[oldUid]) return prev;
+        const copy = { ...prev };
+        copy[updatedUser.id] = copy[oldUid].map(p => ({ ...p, ownerId: updatedUser.id }));
+        delete copy[oldUid];
+        return copy;
+      });
+      setExpandedUsers(prev => {
+        if (!prev[oldUid]) return prev;
+        const copy = { ...prev };
+        copy[updatedUser.id] = true;
+        delete copy[oldUid];
+        return copy;
+      });
+
+      setSelectedUserForPassword(updatedUser);
+      setPasswordAssignedSuccess(
+        `¡Contraseña "${cleanPass}" activada con éxito para ${updatedUser.displayName || updatedUser.email}! Ya puede iniciar sesión con su nombre de usuario o su correo.`
+      );
+      onNotice(`Nueva contraseña asignada a ${updatedUser.displayName || updatedUser.email}`);
+    } catch (err: any) {
+      console.error('Error al asignar contraseña:', err);
+      setResetErrorMessage(err?.message || 'No se pudo asignar la nueva contraseña.');
+    } finally {
+      setAssigningPassword(false);
+      setAssignProgress('');
+    }
   };
 
   const handleSendResetEmail = async () => {
@@ -202,8 +282,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setResetErrorMessage(null);
     setResetSuccessMessage(null);
     try {
-      await adminSendPasswordReset(selectedUserForPassword.email);
-      setResetSuccessMessage(`¡Enlace oficial enviado con éxito a ${selectedUserForPassword.email}! El usuario solo debe abrir el correo recibido para fijar su nueva contraseña.`);
+      const targetEmail = selectedUserForPassword.authEmail || selectedUserForPassword.email;
+      await adminSendPasswordReset(targetEmail);
+      setResetSuccessMessage(`Enlace oficial enviado a ${selectedUserForPassword.email}.`);
       onNotice(`Enlace de restablecimiento enviado a ${selectedUserForPassword.email}`);
     } catch (err: any) {
       console.error(err);
@@ -211,6 +292,50 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     } finally {
       setResetSending(false);
     }
+  };
+
+  // Modal crear cuenta de alumno
+  const handleOpenCreateStudent = () => {
+    setNewStudentUsername('');
+    setNewStudentEmail('');
+    setNewStudentPassword(generateMemorablePassword());
+    setCreateStudentError(null);
+    setCreatedStudentSummary(null);
+    setCopiedCreatedCard(false);
+    setIsCreateStudentOpen(true);
+  };
+
+  const handleCreateStudentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateStudentError(null);
+    setCreatingStudent(true);
+    try {
+      const created = await adminCreateStudentAccount({
+        username: newStudentUsername,
+        email: newStudentEmail,
+        password: newStudentPassword,
+      });
+      setUsers(prev => [created, ...prev]);
+      setCreatedStudentSummary({
+        username: created.displayName,
+        email: created.email,
+        password: newStudentPassword.trim(),
+      });
+      onNotice(`Cuenta creada para ${created.displayName}`);
+    } catch (err: any) {
+      console.error('Error al crear cuenta de alumno:', err);
+      setCreateStudentError(err?.message || 'No se pudo crear la cuenta.');
+    } finally {
+      setCreatingStudent(false);
+    }
+  };
+
+  const handleCopyCreatedCredentials = () => {
+    if (!createdStudentSummary) return;
+    const text = `Acceso a ePub2Twine\nUsuario: ${createdStudentSummary.username}\nCorreo: ${createdStudentSummary.email}\nContraseña: ${createdStudentSummary.password}`;
+    navigator.clipboard.writeText(text);
+    setCopiedCreatedCard(true);
+    setTimeout(() => setCopiedCreatedCard(false), 2500);
   };
 
   if (!isOpen) return null;
@@ -269,14 +394,21 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               className="w-full bg-white border border-slate-200 text-xs pl-9 pr-4 py-2.5 rounded-xl outline-none focus:border-amber-500 transition-all text-slate-800"
             />
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-bold">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="text-xs text-slate-500 font-bold tabular-nums mr-1">
               {filteredUsers.length} usuario(s) registrados
             </span>
             <button
+              onClick={handleOpenCreateStudent}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-extrabold transition-all shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
+            >
+              <UserPlus size={14} />
+              <span>Crear cuenta</span>
+            </button>
+            <button
               onClick={loadUsers}
               disabled={loading}
-              className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 whitespace-nowrap"
             >
               <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
               <span>Actualizar</span>
@@ -308,7 +440,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               const isExpanded = !!expandedUsers[userItem.id];
               const projects = userProjects[userItem.id] || [];
               const isLoadingProjs = !!loadingProjects[userItem.id];
-              const isSelf = userItem.email?.toLowerCase() === 'lavozdelosmuertos@gmail.com';
+              const isSelf = userItem.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
               return (
                 <div key={userItem.id} className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden transition-all">
@@ -325,7 +457,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               TÚ (ADMIN)
                             </span>
                           )}
-                          <span className="text-[10px] text-slate-400 font-mono">UID: {userItem.id.substring(0, 8)}...</span>
+                          <span className="text-[11px] text-slate-400">
+                            {userItem.authProvider === 'google' ? 'Google · ' : ''}UID {userItem.id.substring(0, 8)}
+                          </span>
                         </div>
                         <p className="text-xs text-slate-500 font-medium">{userItem.email}</p>
                         <p className="text-[10px] text-slate-400 mt-0.5">
@@ -462,19 +596,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
       </div>
 
-      {/* MODAL DE GENERACIÓN DE CONTRASEÑA Y RESTABLECIMIENTO */}
+      {/* MODAL DE ASIGNACIÓN DIRECTA DE CONTRASEÑA */}
       {selectedUserForPassword && (
         <div 
-          onClick={() => setSelectedUserForPassword(null)}
+          onClick={() => { if (!assigningPassword) setSelectedUserForPassword(null); }}
           className="fixed inset-0 z-[240] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col p-7 border border-slate-200 animate-in zoom-in-95 duration-150 relative"
+            className="bg-white w-full max-w-lg rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col p-7 border border-slate-200 animate-in zoom-in-95 duration-150 relative max-h-[90vh] overflow-y-auto custom-scrollbar"
           >
             <button 
               onClick={() => setSelectedUserForPassword(null)}
-              className="absolute right-6 top-6 p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              disabled={assigningPassword}
+              className="absolute right-6 top-6 p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer disabled:opacity-40"
             >
               <X size={20} />
             </button>
@@ -486,15 +621,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
               <div>
                 <h3 className="text-xl font-black text-slate-800">
-                  Gestión de Contraseña
+                  Asignar Nueva Contraseña
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Usuario: <strong className="text-slate-800">{selectedUserForPassword.displayName || 'Sin nombre'}</strong> ({selectedUserForPassword.email})
+                  Alumno: <strong className="text-slate-800">{selectedUserForPassword.displayName || 'Sin nombre'}</strong> · {selectedUserForPassword.email}
                 </p>
               </div>
             </div>
 
             {/* Alertas */}
+            {passwordAssignedSuccess && (
+              <div className="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-semibold space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{passwordAssignedSuccess}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyUserMessage}
+                  className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedMessage ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedMessage ? '¡Ficha copiada al portapapeles!' : 'Copiar ficha de acceso (Usuario + Contraseña)'}</span>
+                </button>
+              </div>
+            )}
+
             {resetSuccessMessage && (
               <div className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-semibold flex items-start gap-2.5">
                 <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
@@ -509,101 +661,308 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             )}
 
-            {/* SECCIÓN 1: GENERADOR DE NUEVA CONTRASEÑA */}
-            <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 mb-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <Lock size={13} className="text-amber-600" />
-                  Nueva Contraseña Generada
-                </label>
-                <button
-                  type="button"
-                  onClick={handleRegeneratePassword}
-                  className="text-xs text-amber-700 hover:text-amber-800 font-bold flex items-center gap-1 cursor-pointer hover:underline"
-                >
-                  <RefreshCw size={12} />
-                  <span>Generar otra</span>
-                </button>
+            {selectedUserForPassword.authProvider === 'google' ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-600 mb-5 leading-relaxed">
+                Esta cuenta inicia sesión mediante <strong>Continuar con Google</strong> y no utiliza contraseña local de ePub2Twine.
               </div>
-
-              <div className="flex items-center gap-2">
-                <div className="flex-1 bg-white border border-slate-200 px-4 py-2.5 rounded-xl font-mono font-bold text-sm text-slate-900 tracking-wider select-all shadow-inner">
-                  {generatedPassword}
+            ) : selectedUserForPassword.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-600 mb-5 leading-relaxed">
+                Esta es tu cuenta de administrador principal. Para cambiar su contraseña utiliza el enlace oficial por correo electrónico de abajo.
+              </div>
+            ) : (
+              /* SECCIÓN 1: ASIGNACIÓN DIRECTA DE CONTRASEÑA FÁCIL */
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                    <Lock size={13} className="text-amber-600" />
+                    <span>Nueva contraseña fácil (editable)</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={assigningPassword}
+                    onClick={handleRegeneratePassword}
+                    className="text-xs text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer hover:underline disabled:opacity-50"
+                  >
+                    <Wand2 size={12} />
+                    <span>Generar otra fácil</span>
+                  </button>
                 </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={assignedPasswordInput}
+                    disabled={assigningPassword}
+                    onChange={(e) => {
+                      setAssignedPasswordInput(e.target.value);
+                      setPasswordAssignedSuccess(null);
+                      setResetErrorMessage(null);
+                    }}
+                    placeholder="Ej. DragonAzul24"
+                    className="flex-1 bg-white border border-slate-200 px-4 py-2.5 rounded-xl font-mono font-bold text-sm text-slate-900 tracking-wide outline-none focus:border-amber-500 shadow-inner"
+                  />
+                  <button
+                    type="button"
+                    disabled={assigningPassword}
+                    onClick={handleCopyPassword}
+                    title="Copiar contraseña"
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
+                      copiedPassword 
+                        ? 'bg-emerald-600 text-white' 
+                        : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    {copiedPassword ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedPassword ? 'Copiada' : 'Copiar'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Formato recomendado: dos palabras + número (mín. 6 caracteres)</span>
+                  <span className={`font-bold tabular-nums ${assignedPasswordInput.trim().length >= 6 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    {assignedPasswordInput.trim().length} car.
+                  </span>
+                </div>
+
+                {assignProgress && (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs font-bold flex items-center gap-2">
+                    <Loader2 size={14} className="animate-spin shrink-0 text-amber-600" />
+                    <span>{assignProgress}</span>
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  onClick={handleCopyPassword}
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs ${
-                    copiedPassword 
-                      ? 'bg-emerald-600 text-white' 
-                      : 'bg-amber-500 hover:bg-amber-600 text-white active:scale-95'
-                  }`}
+                  onClick={handleAssignPasswordDirect}
+                  disabled={assigningPassword || assignedPasswordInput.trim().length < 6}
+                  className="w-full py-3 px-4 bg-amber-500 hover:bg-amber-600 active:scale-98 text-white font-extrabold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  {copiedPassword ? (
+                  {assigningPassword ? (
                     <>
-                      <Check size={14} />
-                      <span>¡Copiada!</span>
+                      <Loader2 size={15} className="animate-spin" />
+                      <span>Activando contraseña...</span>
                     </>
                   ) : (
                     <>
-                      <Copy size={14} />
-                      <span>Copiar</span>
+                      <KeyRound size={15} />
+                      <span>Asignar contraseña a la cuenta</span>
                     </>
                   )}
                 </button>
-              </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[10px] text-slate-400 font-medium">
-                  Contraseña segura de 12 caracteres (mayúsculas, números y símbolos)
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyUserMessage}
-                  className="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline cursor-pointer flex items-center gap-1"
-                >
-                  {copiedMessage ? '✓ Mensaje copiado' : 'Copiar mensaje para enviar al usuario'}
-                </button>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Al pulsar asignar, esta clave quedará activa de inmediato y el alumno conservará su usuario, su correo y todas sus historias guardadas.
+                </p>
               </div>
-            </div>
+            )}
 
-            {/* SECCIÓN 2: ENVIAR ENLACE DE RESTABLECIMIENTO (FIREBASE AUTH) */}
-            <div className="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100 mb-5 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-900">
-                <Mail size={14} className="text-indigo-600" />
-                <span>Restablecimiento Oficial por Correo Electrónico</span>
-              </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                Envía al instante el enlace oficial de Firebase al correo del usuario (o ábrelo tú si tienes acceso al buzón durante tus pruebas) para asignar esta u otra contraseña nueva sin necesidad de conocer la contraseña anterior.
-              </p>
+            {/* SECCIÓN 2: ENLACE POR CORREO (OPCIONAL PARA CUENTAS CON BUZÓN REAL) */}
+            <div className="border border-slate-200 rounded-2xl overflow-hidden mb-5">
               <button
                 type="button"
-                onClick={handleSendResetEmail}
-                disabled={resetSending}
-                className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                onClick={() => setShowEmailResetOption(prev => !prev)}
+                className="w-full px-4 py-3 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-600 cursor-pointer transition-colors"
               >
-                {resetSending ? (
-                  <Loader2 size={15} className="animate-spin" />
-                ) : (
-                  <>
-                    <Send size={14} />
-                    <span>Enviar enlace de restablecimiento a {selectedUserForPassword.email}</span>
-                  </>
-                )}
+                <span className="flex items-center gap-2">
+                  <Mail size={14} className="text-indigo-600" />
+                  <span>Opción alternativa: enviar enlace por correo real</span>
+                </span>
+                {showEmailResetOption ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
+              {showEmailResetOption && (
+                <div className="px-4 pb-4 pt-2 bg-indigo-50/40 border-t border-slate-200 space-y-2.5">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Útil únicamente si la cuenta utiliza una dirección de correo electrónico real con bandeja de entrada accesible.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSendResetEmail}
+                    disabled={resetSending || assigningPassword}
+                    className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {resetSending ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <>
+                        <Send size={13} />
+                        <span>Enviar enlace a {selectedUserForPassword.email}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Botón de Cerrar */}
             <div className="flex justify-end">
               <button
                 type="button"
+                disabled={assigningPassword}
                 onClick={() => setSelectedUserForPassword(null)}
-                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-all cursor-pointer"
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
               >
                 Cerrar
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CREAR CUENTA DE ALUMNO */}
+      {isCreateStudentOpen && (
+        <div
+          onClick={() => { if (!creatingStudent) setIsCreateStudentOpen(false); }}
+          className="fixed inset-0 z-[240] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col p-7 border border-slate-200 animate-in zoom-in-95 duration-150 relative"
+          >
+            <button
+              onClick={() => setIsCreateStudentOpen(false)}
+              disabled={creatingStudent}
+              className="absolute right-6 top-6 p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="flex items-start gap-3.5 mb-5">
+              <div className="p-3 bg-amber-100 text-amber-700 rounded-2xl shrink-0">
+                <UserPlus size={22} />
+              </div>
+              <div>
+                <h3 className="text-xl font-black text-slate-800">Crear Cuenta de Alumno</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Registra un estudiante con contraseña fácil sin cerrar tu sesión.
+                </p>
+              </div>
+            </div>
+
+            {createStudentError && (
+              <div className="mb-4 p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-xs font-semibold flex items-start gap-2.5">
+                <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                <span>{createStudentError}</span>
+              </div>
+            )}
+
+            {createdStudentSummary ? (
+              <div className="space-y-4">
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-2 text-xs text-emerald-900">
+                  <div className="flex items-center gap-2 font-extrabold text-sm">
+                    <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+                    <span>Cuenta creada y lista para entrar</span>
+                  </div>
+                  <div className="bg-white border border-emerald-200 rounded-xl p-3 space-y-1 text-slate-700">
+                    <p><strong>Usuario:</strong> {createdStudentSummary.username}</p>
+                    <p><strong>Correo:</strong> {createdStudentSummary.email}</p>
+                    <p><strong>Contraseña:</strong> <span className="font-mono font-bold text-slate-900">{createdStudentSummary.password}</span></p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyCreatedCredentials}
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {copiedCreatedCard ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedCreatedCard ? '¡Ficha copiada!' : 'Copiar ficha de acceso para el alumno'}</span>
+                </button>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateStudent}
+                    className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  >
+                    Crear otro alumno
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateStudentOpen(false)}
+                    className="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  >
+                    Listo
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateStudentSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Nombre de usuario
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newStudentUsername}
+                    onChange={(e) => setNewStudentUsername(e.target.value)}
+                    placeholder="Ej. LucasClase"
+                    className="w-full bg-slate-50 border border-slate-200 text-sm px-4 py-2.5 rounded-xl outline-none focus:border-amber-500 focus:bg-white text-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Correo (real o ficticio de aula)
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={newStudentEmail}
+                    onChange={(e) => setNewStudentEmail(e.target.value)}
+                    placeholder="Ej. lucas@clase.es"
+                    className="w-full bg-slate-50 border border-slate-200 text-sm px-4 py-2.5 rounded-xl outline-none focus:border-amber-500 focus:bg-white text-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Contraseña fácil
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNewStudentPassword(generateMemorablePassword())}
+                      className="text-xs text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer hover:underline"
+                    >
+                      <Wand2 size={12} />
+                      <span>Generar otra fácil</span>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={newStudentPassword}
+                    onChange={(e) => setNewStudentPassword(e.target.value)}
+                    placeholder="Ej. DragonAzul24"
+                    className="w-full bg-slate-50 border border-slate-200 text-sm px-4 py-2.5 rounded-xl font-mono font-bold outline-none focus:border-amber-500 focus:bg-white text-slate-900"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Mínimo 6 caracteres. Fácil de leer y recordar.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={creatingStudent}
+                    onClick={() => setIsCreateStudentOpen(false)}
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creatingStudent}
+                    className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {creatingStudent ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
+                    <span>{creatingStudent ? 'Creando cuenta...' : 'Crear cuenta de alumno'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

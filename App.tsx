@@ -6,13 +6,16 @@ import {
   Trash2, Eye, EyeOff, Code, History,
   BookOpen, Hash, Plus, MessageSquare, Search, ChevronRight, X, ArrowRight, FolderEdit, Save, Layout, Home, FileCode,
   HelpCircle, Map, CheckCircle2, Music,
-  Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound, PenLine
+  Cloud, UploadCloud, LogOut, RefreshCw, Check, ShieldAlert, Shield, KeyRound, PenLine, HardDrive
 } from 'lucide-react';
 import { parseEpub } from './services/epubParser';
 import { generateTwineHtml, migratePassagesCharacteristics } from './services/twineGenerator';
 import { importTwineHtml } from './services/twineImporter';
 import { 
   loginWithGoogle, 
+  connectGoogleDrive,
+  getDriveAccessToken,
+  clearDriveAccessToken,
   logout, 
   subscribeToAuth, 
   saveCloudProject, 
@@ -23,12 +26,21 @@ import {
   deleteUserAccountAndData,
   CloudProjectRecord 
 } from './services/firebase';
+import {
+  DriveImageFile,
+  fetchDriveImageBlob,
+  getDrivePublicUrl,
+  isDriveFilePublic,
+  extractDriveFileIdFromUrl
+} from './services/googleDrive';
 import { User } from 'firebase/auth';
 import { EpubContent, ProcessingStatus, AppConfig, ConversionMode, TwinePassage } from './types';
 import { ParagraphMap } from './src/components/ParagraphMap';
 import { AuthModal } from './src/components/AuthModal';
 import { AdminPanelModal } from './src/components/AdminPanelModal';
 import { NewProjectModal } from './src/components/NewProjectModal';
+import { UserProfileModal } from './src/components/UserProfileModal';
+import { ExportModal } from './src/components/ExportModal';
 
 const PROJECTS_LIST_KEY = 'epub2twine_projects_index_v1';
 const PROJECT_PREFIX = 'epub2twine_proj_';
@@ -86,6 +98,18 @@ const App: React.FC = () => {
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [newProjectInitialMode, setNewProjectInitialMode] = useState<ConversionMode>('paragraphs');
 
+  // Google Drive Personal Image Storage States (token only in memory)
+  const [driveAccessToken, setDriveAccessToken] = useState<string | null>(() => getDriveAccessToken());
+  const [drivePreviewUrls, setDrivePreviewUrls] = useState<Record<string, string>>({});
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [profilePickerContext, setProfilePickerContext] = useState<{
+    mode: 'passage' | 'mapping' | 'library';
+    passageId?: number;
+    mappingKey?: string;
+    targetLabel?: string;
+  } | null>(null);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+
   const isAdminUser = useMemo(() => checkIsAdmin(currentUser), [currentUser]);
 
   const passageRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -94,6 +118,7 @@ const App: React.FC = () => {
     theme: 'parchment',
     customCss: DEFAULT_CSS,
     imageMappings: {},
+    driveImages: {},
     features: { useMenu: true, useSaveSystem: true },
     bgAudio: '',
     useAudio: true
@@ -118,10 +143,125 @@ const App: React.FC = () => {
         fetchCloudProjects(user.uid);
       } else {
         setCloudProjects([]);
+        setDriveAccessToken(null);
       }
     });
     return () => unsubscribe();
   }, []);
+
+  // Cargar miniaturas locales en memoria para imágenes de Drive usadas en el proyecto
+  useEffect(() => {
+    if (!driveAccessToken || !config.driveImages) return;
+    const refs = Object.values(config.driveImages);
+    const missing = refs.filter(r => r?.fileId && !drivePreviewUrls[r.fileId]);
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const next: Record<string, string> = {};
+      for (const ref of missing) {
+        try {
+          const blob = await fetchDriveImageBlob(driveAccessToken, ref.fileId);
+          if (!cancelled) {
+            next[ref.fileId] = URL.createObjectURL(blob);
+          }
+        } catch {
+          // Ignorar fallo puntual de miniatura
+        }
+      }
+      if (!cancelled && Object.keys(next).length > 0) {
+        setDrivePreviewUrls(prev => ({ ...prev, ...next }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [driveAccessToken, config.driveImages]);
+
+  const handleConnectDrive = async (): Promise<string | null> => {
+    const res = await connectGoogleDrive();
+    setDriveAccessToken(res.accessToken);
+    setCurrentUser(res.user);
+    showCloudToast('Google Drive conectado correctamente.');
+    return res.accessToken;
+  };
+
+  const handleSelectDriveImageForProject = (file: DriveImageFile) => {
+    if (!epubData) return;
+
+    const targetCtx = profilePickerContext;
+    const fileUrl = getDrivePublicUrl(file.id);
+    const fileIsPublic = isDriveFilePublic(file);
+
+    if (targetCtx?.mode === 'mapping' && targetCtx.mappingKey) {
+      const key = targetCtx.mappingKey;
+      setConfig(prev => ({
+        ...prev,
+        imageMappings: { ...prev.imageMappings, [key]: fileUrl },
+        driveImages: {
+          ...(prev.driveImages || {}),
+          [key]: { fileId: file.id, name: file.name, mimeType: file.mimeType, isPublic: fileIsPublic }
+        }
+      }));
+      showCloudToast(`Imagen "${file.name}" asignada a "${key}".`);
+      setProfilePickerContext(null);
+      return;
+    }
+
+    // Buscar si el archivo ya tiene clave en el proyecto o crear una nueva
+    const existingEntry = Object.entries(config.driveImages || {}).find(([, ref]) => ref.fileId === file.id);
+    let imageKey = existingEntry?.[0];
+
+    if (!imageKey) {
+      let candidate = file.name;
+      let counter = 2;
+      while (epubData.images.includes(candidate) && config.driveImages?.[candidate]?.fileId !== file.id) {
+        const dotIdx = file.name.lastIndexOf('.');
+        const stem = dotIdx > 0 ? file.name.slice(0, dotIdx) : file.name;
+        const ext = dotIdx > 0 ? file.name.slice(dotIdx) : '';
+        candidate = `${stem}_${counter}${ext}`;
+        counter++;
+      }
+      imageKey = candidate;
+    }
+
+    const updatedImages = epubData.images.includes(imageKey)
+      ? epubData.images
+      : [...epubData.images, imageKey];
+
+    let updatedPassages = epubData.passages;
+    if (targetCtx?.mode === 'passage' && targetCtx.passageId) {
+      const marker = `[IMAGE:${imageKey}]`;
+      updatedPassages = epubData.passages.map(p => {
+        if (p.id !== targetCtx.passageId) return p;
+        const separator = p.content.trim() ? '\n\n' : '';
+        return { ...p, content: `${p.content}${separator}${marker}` };
+      });
+    }
+
+    setEpubData({
+      ...epubData,
+      images: updatedImages,
+      passages: updatedPassages
+    });
+
+    setConfig(prev => ({
+      ...prev,
+      imageMappings: { ...prev.imageMappings, [imageKey!]: fileUrl },
+      driveImages: {
+        ...(prev.driveImages || {}),
+        [imageKey!]: { fileId: file.id, name: file.name, mimeType: file.mimeType, isPublic: fileIsPublic }
+      }
+    }));
+
+    showCloudToast(
+      targetCtx?.mode === 'passage'
+        ? `Imagen "${file.name}" insertada en el pasaje.`
+        : `Imagen "${file.name}" añadida a la pestaña Multimedia.`
+    );
+    setProfilePickerContext(null);
+  };
 
   const fetchCloudProjects = async (uid: string) => {
     setIsCloudLoading(true);
@@ -148,6 +288,9 @@ const App: React.FC = () => {
 
   const handleLogout = async () => {
     try {
+      clearDriveAccessToken();
+      setDriveAccessToken(null);
+      setDrivePreviewUrls({});
       await logout();
       setCurrentUser(null);
       setCloudProjects([]);
@@ -162,6 +305,9 @@ const App: React.FC = () => {
     if (!confirm("¿Deseas eliminar permanentemente tu cuenta y todos tus librojuegos de la nube?\n\nEsta acción es irreversible conforme a la normativa de protección de datos (RGPD).")) return;
     try {
       await deleteUserAccountAndData(currentUser.uid);
+      clearDriveAccessToken();
+      setDriveAccessToken(null);
+      setDrivePreviewUrls({});
       setCurrentUser(null);
       setCloudProjects([]);
       showCloudToast("Tu cuenta y datos han sido eliminados permanentemente.");
@@ -678,26 +824,35 @@ const App: React.FC = () => {
     );
   }, [epubData, searchQuery]);
 
+  const previewConfig = useMemo(() => {
+    if (Object.keys(drivePreviewUrls).length === 0) return config;
+    const nextMappings: Record<string, string> = { ...config.imageMappings };
+    Object.entries(config.imageMappings || {}).forEach(([key, url]) => {
+      const fileId = config.driveImages?.[key]?.fileId || extractDriveFileIdFromUrl(url);
+      if (fileId && drivePreviewUrls[fileId]) {
+        nextMappings[key] = drivePreviewUrls[fileId];
+      }
+    });
+    return {
+      ...config,
+      imageMappings: nextMappings
+    };
+  }, [config, drivePreviewUrls]);
+
   const previewHtml = useMemo(() => {
     if (!epubData) return '';
-    return generateTwineHtml(epubData, config);
-  }, [epubData, config]);
+    return generateTwineHtml(epubData, previewConfig);
+  }, [epubData, previewConfig]);
 
   const specificPreviewHtml = useMemo(() => {
     if (!epubData || !previewPassage) return '';
-    return generateTwineHtml(epubData, config, previewPassage);
-  }, [epubData, config, previewPassage]);
+    return generateTwineHtml(epubData, previewConfig, previewPassage);
+  }, [epubData, previewConfig, previewPassage]);
 
   const handleExport = useCallback(() => {
-    if (!previewHtml || !fileName) return;
-    const blob = new Blob([previewHtml], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${fileName}.html`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }, [previewHtml, fileName]);
+    if (!epubData) return;
+    setIsExportModalOpen(true);
+  }, [epubData]);
 
   const handleKeepEmptyPassages = () => {
     if (!emptyPassagesInfo) return;
@@ -1182,17 +1337,37 @@ const App: React.FC = () => {
                 )}
 
                 {currentUser ? (
-                  <div className="flex items-center gap-2 bg-white border border-slate-200 shadow-sm px-3 py-1.5 rounded-2xl">
-                    {currentUser.photoURL ? (
-                      <img src={currentUser.photoURL} alt={currentUser.displayName || ''} className="w-6 h-6 rounded-full" />
-                    ) : (
-                      <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
-                        {(currentUser.displayName || currentUser.email || 'U')[0].toUpperCase()}
-                      </div>
-                    )}
-                    <span className="text-xs font-bold text-slate-700 hidden sm:inline max-w-[130px] truncate">
-                      {currentUser.displayName || currentUser.email}
-                    </span>
+                  <div className="flex items-center gap-1.5 bg-white border border-slate-200 shadow-sm px-2.5 py-1.5 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfilePickerContext(null);
+                        setIsProfileModalOpen(true);
+                      }}
+                      title="Abrir Mi Perfil y Galería de Imágenes en Google Drive"
+                      className="flex items-center gap-2 hover:bg-amber-50 px-1.5 py-0.5 rounded-xl transition-colors cursor-pointer"
+                    >
+                      {currentUser.photoURL ? (
+                        <img src={currentUser.photoURL} alt={currentUser.displayName || ''} className="w-6 h-6 rounded-full" />
+                      ) : (
+                        <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
+                          {(currentUser.displayName || currentUser.email || 'U')[0].toUpperCase()}
+                        </div>
+                      )}
+                      <span className="text-xs font-bold text-slate-700 hidden sm:inline max-w-[130px] truncate">
+                        {currentUser.displayName || currentUser.email}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                          driveAccessToken
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        <HardDrive size={11} />
+                        <span className="hidden md:inline">{driveAccessToken ? 'Drive activo' : 'Perfil / Drive'}</span>
+                      </span>
+                    </button>
                     <button 
                       onClick={handleLogout}
                       title="Cerrar sesión de la nube"
@@ -1646,15 +1821,28 @@ const App: React.FC = () => {
           )}
 
           {currentUser ? (
-            <button
-              onClick={() => handleSaveToCloud(true)}
-              disabled={isSavingToCloud}
-              className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Guardar y sincronizar proyecto en la nube (Firestore)"
-            >
-              {isSavingToCloud ? <Loader2 size={14} className="animate-spin text-amber-600" /> : <Cloud size={14} className="text-amber-600" />}
-              <span>{isSavingToCloud ? 'Guardando...' : 'Guardar en Nube'}</span>
-            </button>
+            <>
+              <button
+                onClick={() => {
+                  setProfilePickerContext(null);
+                  setIsProfileModalOpen(true);
+                }}
+                className="px-3 py-1.5 bg-white hover:bg-amber-50 text-slate-700 hover:text-amber-900 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                title="Mi Perfil e Imágenes en Google Drive"
+              >
+                <HardDrive size={14} className={driveAccessToken ? 'text-emerald-600' : 'text-amber-500'} />
+                <span className="hidden lg:inline">Perfil / Drive</span>
+              </button>
+              <button
+                onClick={() => handleSaveToCloud(true)}
+                disabled={isSavingToCloud}
+                className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                title="Guardar y sincronizar proyecto en la nube (Firestore)"
+              >
+                {isSavingToCloud ? <Loader2 size={14} className="animate-spin text-amber-600" /> : <Cloud size={14} className="text-amber-600" />}
+                <span>{isSavingToCloud ? 'Guardando...' : 'Guardar en Nube'}</span>
+              </button>
+            </>
           ) : (
             <button
               onClick={handleLogin}
@@ -2296,6 +2484,23 @@ const App: React.FC = () => {
 
                           {/* Acciones principales del párrafo */}
                           <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProfilePickerContext({
+                                  mode: 'passage',
+                                  passageId: p.id,
+                                  targetLabel: p.name
+                                });
+                                setIsProfileModalOpen(true);
+                              }}
+                              title="Insertar imagen desde tu Google Drive en este pasaje"
+                              className="px-2.5 py-1.5 text-amber-700 hover:text-amber-900 bg-amber-50/70 hover:bg-amber-100 border border-amber-200/70 rounded-xl text-xs font-bold flex items-center gap-1 transition-all cursor-pointer"
+                            >
+                              <ImageIcon size={14} />
+                              <span className="hidden sm:inline">Imagen</span>
+                            </button>
+
                             <button 
                               onClick={() => setPreviewPassage(p.name)} 
                               title="Previsualizar este pasaje"
@@ -2525,12 +2730,40 @@ const App: React.FC = () => {
                 </div>
 
                 <div className="border-t border-slate-100 my-8"></div>
+
+                {/* GALERÍA PERSONAL EN GOOGLE DRIVE */}
+                <div className="bg-emerald-50/60 border border-emerald-200/70 rounded-[2rem] p-8 mb-8 shadow-sm">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div className="space-y-2">
+                      <h3 className="text-lg font-bold text-emerald-950 flex items-center gap-2">
+                        <HardDrive size={20} className="text-emerald-600" />
+                        <span>Almacenamiento Personal en Google Drive</span>
+                      </h3>
+                      <p className="text-emerald-900/80 text-xs leading-relaxed max-w-2xl">
+                        Guarda y organiza tus ilustraciones en tu propia cuenta de Google Drive sin consumir recursos externos. Al pulsar <strong>Exportar HTML</strong> podrás elegir si mantenerlas enlazadas directamente desde Drive o descargarlas automáticamente dentro de un paquete ZIP junto al juego.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfilePickerContext({ mode: 'library' });
+                        setIsProfileModalOpen(true);
+                      }}
+                      className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs rounded-2xl shadow-sm transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start md:self-center"
+                    >
+                      <HardDrive size={15} />
+                      <span>{driveAccessToken ? 'Abrir Mi Galería de Drive' : 'Conectar Google Drive'}</span>
+                    </button>
+                  </div>
+                </div>
                 
-                <div className="mb-6">
-                  <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                    📷 Mapeo de Imágenes de ePub
-                  </h3>
-                  <p className="text-slate-500 text-xs mt-1">Asigna las imágenes extraídas del ePub a sus rutas finales relativas.</p>
+                <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                      📷 Imágenes del Proyecto
+                    </h3>
+                    <p className="text-slate-500 text-xs mt-1">Asigna las imágenes del ePub o añade nuevas desde tu carpeta de Google Drive.</p>
+                  </div>
                 </div>
 
                 <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-8 mb-10 flex items-center justify-between gap-6">
@@ -2538,7 +2771,7 @@ const App: React.FC = () => {
                     <h4 className="font-bold text-amber-900 text-sm flex items-center gap-2 mb-1">
                       <FolderEdit size={16} /> Prefijo Global
                     </h4>
-                    <p className="text-amber-700/70 text-xs">Cambia el directorio de todas las imágenes (ej: assets/).</p>
+                    <p className="text-amber-700/70 text-xs">Cambia el directorio de las imágenes locales (ej: assets/).</p>
                   </div>
                   <div className="flex items-center gap-2 bg-white p-2 rounded-2xl shadow-inner border border-amber-100">
                     <input 
@@ -2548,40 +2781,81 @@ const App: React.FC = () => {
                       placeholder="img/"
                       className="bg-transparent border-none outline-none text-sm px-3 w-32 font-mono"
                     />
-                    <button onClick={applyBulkPrefix} className="bg-amber-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-amber-700">
+                    <button onClick={applyBulkPrefix} className="bg-amber-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-amber-700 cursor-pointer">
                       Aplicar
                     </button>
                   </div>
                 </div>
 
-                <div className="grid gap-4">
-                  {epubData?.images.map((img) => (
-                    <div key={img} className="bg-white rounded-3xl border border-slate-200 p-5 flex items-center gap-6 shadow-sm hover:border-amber-200 transition-all group">
-                      <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center shrink-0 border border-slate-100 group-hover:bg-amber-50 overflow-hidden">
-                        <ImageIcon className="text-slate-200 group-hover:text-amber-200 w-8 h-8" />
-                      </div>
-                      
-                      <div className="flex-1 overflow-hidden">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Original: {img}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <ArrowRight size={14} className="text-slate-300" />
-                          <div className="flex-1 flex items-center bg-slate-50 rounded-xl border border-slate-100 pr-2">
-                             <input 
-                              type="text" 
-                              value={config.imageMappings[img] || ''} 
-                              onChange={(e) => setConfig(prev => ({ ...prev, imageMappings: { ...prev.imageMappings, [img]: e.target.value } }))}
-                              placeholder="Ruta final de la imagen..."
-                              className="bg-transparent border-none outline-none flex-1 p-2 text-sm text-slate-800 font-medium font-mono"
-                            />
-                            {config.imageMappings[img] && <div className="w-2 h-2 rounded-full bg-emerald-400"></div>}
+                {epubData && epubData.images.length === 0 ? (
+                  <div className="bg-white rounded-3xl border border-dashed border-slate-200 p-10 text-center space-y-3">
+                    <ImageIcon className="mx-auto text-slate-300 w-10 h-10" />
+                    <p className="text-sm font-bold text-slate-600">Aún no hay imágenes añadidas en este proyecto</p>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      Puedes subir imágenes a tu Google Drive e insertarlas directamente desde aquí o usando el botón <strong>"Imagen"</strong> en cualquier pasaje.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-4">
+                    {epubData?.images.map((img) => {
+                      const currentUrl = config.imageMappings[img] || '';
+                      const driveRef = config.driveImages?.[img];
+                      const driveId = driveRef?.fileId || extractDriveFileIdFromUrl(currentUrl);
+                      const thumbSrc = (driveId && drivePreviewUrls[driveId]) || (currentUrl.startsWith('http') ? currentUrl : '');
+
+                      return (
+                        <div key={img} className="bg-white rounded-3xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center gap-5 shadow-sm hover:border-amber-200 transition-all group">
+                          <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center shrink-0 border border-slate-100 group-hover:bg-amber-50 overflow-hidden">
+                            {thumbSrc ? (
+                              <img src={thumbSrc} alt={img} className="w-full h-full object-cover" />
+                            ) : (
+                              <ImageIcon className="text-slate-200 group-hover:text-amber-200 w-8 h-8" />
+                            )}
+                          </div>
+                          
+                          <div className="flex-1 overflow-hidden">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Referencia: {img}</span>
+                              {driveId && (
+                                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <HardDrive size={10} /> Google Drive
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap">
+                              <ArrowRight size={14} className="text-slate-300 hidden sm:block" />
+                              <div className="flex-1 flex items-center bg-slate-50 rounded-xl border border-slate-100 pr-2 min-w-[200px]">
+                                <input 
+                                  type="text" 
+                                  value={currentUrl} 
+                                  onChange={(e) => setConfig(prev => ({ ...prev, imageMappings: { ...prev.imageMappings, [img]: e.target.value } }))}
+                                  placeholder="Ruta final o URL de la imagen..."
+                                  className="bg-transparent border-none outline-none flex-1 p-2 text-sm text-slate-800 font-medium font-mono"
+                                />
+                                {currentUrl && <div className="w-2 h-2 rounded-full bg-emerald-400"></div>}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProfilePickerContext({
+                                    mode: 'mapping',
+                                    mappingKey: img,
+                                    targetLabel: img
+                                  });
+                                  setIsProfileModalOpen(true);
+                                }}
+                                className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                              >
+                                <HardDrive size={13} />
+                                <span>Elegir de Drive</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2665,6 +2939,37 @@ const App: React.FC = () => {
         initialMode={newProjectInitialMode}
         onClose={() => setIsNewProjectModalOpen(false)}
         onCreate={handleCreateBlankProject}
+      />
+      <UserProfileModal
+        isOpen={isProfileModalOpen}
+        onClose={() => {
+          setIsProfileModalOpen(false);
+          setProfilePickerContext(null);
+        }}
+        currentUser={currentUser}
+        isAdminUser={isAdminUser}
+        driveAccessToken={driveAccessToken}
+        activeProjectName={epubData ? (epubData.title?.trim() || fileName?.trim() || 'Proyecto sin título') : null}
+        onConnectDrive={handleConnectDrive}
+        onLogout={handleLogout}
+        onDeleteAccount={handleDeleteSelfAccount}
+        onNotice={(msg) => showCloudToast(msg)}
+        pickerContext={profilePickerContext}
+        onSelectImageForProject={epubData ? handleSelectDriveImageForProject : undefined}
+        onDriveImagesLoaded={(_files, urls) => {
+          setDrivePreviewUrls(prev => ({ ...prev, ...urls }));
+        }}
+      />
+      <ExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        epubData={epubData}
+        config={config}
+        fileName={fileName}
+        driveAccessToken={driveAccessToken}
+        onConnectDrive={handleConnectDrive}
+        onUpdateConfig={(updater) => setConfig(updater)}
+        onNotice={(msg) => showCloudToast(msg)}
       />
     </div>
   );
